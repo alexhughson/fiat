@@ -978,6 +978,146 @@ describe("anthropic_messages requests", () => {
             ),
         ).toThrow("budget_tokens must be less than max_tokens");
     });
+
+    test("llm.thinking effort none omits thinking where off by default, disables where on by default, and drops on always-on models", () => {
+        expect(
+            AnthropicTranslator.toBody([
+                { op: "llm.model", model: "claude-opus-4-6" },
+                { op: "llm.temperature", value: 0.2 },
+                { op: "llm.max_output_tokens", value: 1000 },
+                { op: "llm.thinking", effort: "none" },
+                { op: "llm.text", role: "user", content: "hi" },
+            ]),
+        ).toEqual({
+            model: "claude-opus-4-6",
+            temperature: 0.2,
+            max_tokens: 1000,
+            messages: [
+                { role: "user", content: [{ type: "text", text: "hi" }] },
+            ],
+        });
+
+        expect(
+            AnthropicTranslator.toBody([
+                { op: "llm.model", model: "claude-sonnet-5" },
+                { op: "llm.max_output_tokens", value: 1000 },
+                { op: "llm.thinking", effort: "none" },
+                { op: "llm.text", role: "user", content: "hi" },
+            ]),
+        ).toEqual({
+            model: "claude-sonnet-5",
+            max_tokens: 1000,
+            thinking: { type: "disabled" },
+            messages: [
+                { role: "user", content: [{ type: "text", text: "hi" }] },
+            ],
+        });
+
+        expect(
+            AnthropicTranslator.toBody([
+                { op: "llm.model", model: "claude-fable-5" },
+                { op: "llm.max_output_tokens", value: 1000 },
+                { op: "llm.thinking", effort: "none" },
+                { op: "llm.text", role: "user", content: "hi" },
+            ]),
+        ).toEqual({
+            model: "claude-fable-5",
+            max_tokens: 1000,
+            messages: [
+                { role: "user", content: [{ type: "text", text: "hi" }] },
+            ],
+        });
+
+        expect(() =>
+            AnthropicTranslator.toBody(
+                [
+                    { op: "llm.model", model: "claude-fable-5" },
+                    { op: "llm.max_output_tokens", value: 1000 },
+                    { op: "llm.thinking", effort: "none" },
+                    { op: "llm.text", role: "user", content: "hi" },
+                ],
+                { strict: true },
+            ),
+        ).toThrow("thinking cannot be disabled");
+    });
+
+    test("llm.thinking effort minimal drops thinking on adaptive and manual models unless strict mode is requested", () => {
+        expect(
+            AnthropicTranslator.toBody([
+                { op: "llm.model", model: "claude-opus-4-6" },
+                { op: "llm.temperature", value: 0.2 },
+                { op: "llm.max_output_tokens", value: 2048 },
+                { op: "llm.thinking", effort: "minimal" },
+                { op: "llm.text", role: "user", content: "hi" },
+            ]),
+        ).toEqual({
+            model: "claude-opus-4-6",
+            temperature: 0.2,
+            max_tokens: 2048,
+            messages: [
+                { role: "user", content: [{ type: "text", text: "hi" }] },
+            ],
+        });
+
+        expect(() =>
+            AnthropicTranslator.toBody(
+                [
+                    { op: "llm.model", model: "claude-opus-4-6" },
+                    { op: "llm.max_output_tokens", value: 2048 },
+                    { op: "llm.thinking", effort: "minimal" },
+                    { op: "llm.text", role: "user", content: "hi" },
+                ],
+                { strict: true },
+            ),
+        ).toThrow('does not support llm.thinking effort "minimal"');
+
+        expect(
+            AnthropicTranslator.toBody([
+                { op: "llm.model", model: "claude-sonnet-4-5-20250929" },
+                { op: "llm.max_output_tokens", value: 2048 },
+                { op: "llm.thinking", effort: "minimal" },
+                { op: "llm.text", role: "user", content: "hi" },
+            ]),
+        ).toEqual({
+            model: "claude-sonnet-4-5-20250929",
+            max_tokens: 2048,
+            messages: [
+                { role: "user", content: [{ type: "text", text: "hi" }] },
+            ],
+        });
+
+        expect(() =>
+            AnthropicTranslator.toBody(
+                [
+                    { op: "llm.model", model: "claude-sonnet-4-5-20250929" },
+                    { op: "llm.max_output_tokens", value: 2048 },
+                    { op: "llm.thinking", effort: "minimal" },
+                    { op: "llm.text", role: "user", content: "hi" },
+                ],
+                { strict: true },
+            ),
+        ).toThrow('does not support llm.thinking effort "minimal"');
+    });
+
+    test("Anthropic output_config.effort rejects none and minimal on wire raise", () => {
+        expect(() =>
+            AnthropicTranslator.fromBody({
+                model: "claude-sonnet-5",
+                max_tokens: 1000,
+                output_config: { effort: "none" },
+                messages: [{ role: "user", content: "hi" }],
+            }),
+        ).toThrow('"none"');
+
+        expect(() =>
+            AnthropicTranslator.fromBody({
+                model: "claude-sonnet-5",
+                max_tokens: 1000,
+                output_config: { effort: "minimal" },
+                messages: [{ role: "user", content: "hi" }],
+            }),
+        ).toThrow('"minimal"');
+    });
 });
 
 describe("anthropic_messages responses", () => {

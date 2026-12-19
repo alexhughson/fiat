@@ -53,12 +53,26 @@ export const legalizeGeminiThinking = (
 
 function thinkingConfigForModel(
     model: string,
-    effort: string,
+    effort: ThinkingEffort,
     strict: boolean,
 ): Record<string, unknown> | undefined {
     if (supportsThinkingLevel(model)) {
         const level = thinkingLevelForModel(model, effort);
         if (level) return { thinkingLevel: level };
+        if (effort === "none") {
+            lintOrWarn(
+                strict,
+                `${model}: generationConfig.thinkingConfig.thinkingLevel does not support llm.thinking effort "none" (Gemini 3 cannot disable thinking)`,
+            );
+            return undefined;
+        }
+        if (effort === "minimal") {
+            lintOrWarn(
+                strict,
+                `${model}: generationConfig.thinkingConfig.thinkingLevel does not support llm.thinking effort "minimal"`,
+            );
+            return undefined;
+        }
         lintOrWarn(
             strict,
             `${model}: generationConfig.thinkingConfig.thinkingLevel does not support llm.thinking effort "${effort}", clamped to "HIGH"`,
@@ -66,6 +80,13 @@ function thinkingConfigForModel(
         return { thinkingLevel: "HIGH" };
     }
     if (supportsThinkingBudget(model)) {
+        if (effort === "none" && !supportsZeroThinkingBudget(model)) {
+            lintOrWarn(
+                strict,
+                `${model}: generationConfig.thinkingConfig.thinkingBudget cannot disable thinking for llm.thinking effort "none"`,
+            );
+            return undefined;
+        }
         return { thinkingBudget: thinkingBudgetForLevel(effort) };
     }
     lintOrWarn(
@@ -78,8 +99,10 @@ function thinkingConfigForModel(
 function thinkingLevelForModel(
     model: string,
     effort: string,
-): "LOW" | "MEDIUM" | "HIGH" | undefined {
+): "MINIMAL" | "LOW" | "MEDIUM" | "HIGH" | undefined {
     switch (normalizedLevel(effort)) {
+        case "minimal":
+            return supportsFlashThinkingLevel(model) ? "MINIMAL" : undefined;
         case "low":
             return "LOW";
         case "medium":
@@ -93,6 +116,10 @@ function thinkingLevelForModel(
 
 function supportsThinkingBudget(model: string): boolean {
     return /^(?:models\/)?gemini-2\.5(?:[.-]|$)/.test(model);
+}
+
+function supportsZeroThinkingBudget(model: string): boolean {
+    return !/^(?:models\/)?gemini-2\.5-pro(?:[.-]|$)/.test(model);
 }
 
 function mergeGenerationConfig(
@@ -251,6 +278,10 @@ function thinkingLevelToBudget(op: Program[number]) {
 
 function thinkingBudgetForLevel(level: unknown): number | undefined {
     switch (normalizedLevel(level)) {
+        case "none":
+            return 0;
+        case "minimal":
+            return 512;
         case "low":
             return 1024;
         case "medium":

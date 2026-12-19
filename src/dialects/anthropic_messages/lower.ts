@@ -121,6 +121,14 @@ export function lowerThinking(program: Program): Program {
     return program.flatMap((op) => {
         if (op.op !== "llm.thinking") return [op];
         const thinking = op as OpOf<"llm.thinking">;
+        if (thinking.effort === "none") {
+            return [
+                {
+                    op: "anthropic_messages.thinking",
+                    adaptiveEffort: "none",
+                },
+            ];
+        }
         if (hasRawThinking) {
             return [
                 {

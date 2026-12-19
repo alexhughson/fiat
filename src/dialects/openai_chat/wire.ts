@@ -555,6 +555,8 @@ function responseFormatFromWire(format: Record<string, unknown>): Op[] {
 
 function openAIReasoningEffort(effort: ThinkingEffort): string {
     switch (effort) {
+        case "none":
+        case "minimal":
         case "low":
         case "medium":
         case "high":

@@ -990,6 +990,146 @@ describe("gemini requests", () => {
             ),
         ).toThrow('thinkingLevel does not support llm.thinking effort "max"');
     });
+
+    test("llm.thinking effort minimal lowers to MINIMAL on Gemini 3 Flash, drops on Gemini 3 Pro, and sets budget 512 on Gemini 2.5", () => {
+        expect(
+            GeminiTranslator.toBody(
+                [
+                    { op: "llm.model", model: "models/gemini-3.5-flash" },
+                    { op: "llm.thinking", effort: "minimal" },
+                    { op: "llm.text", role: "user", content: "hi" },
+                ],
+                { strict: true },
+            ),
+        ).toEqual({
+            model: "models/gemini-3.5-flash",
+            generationConfig: {
+                thinkingConfig: { thinkingLevel: "MINIMAL" },
+            },
+            contents: [{ role: "user", parts: [{ text: "hi" }] }],
+        });
+
+        expect(
+            GeminiTranslator.toBody([
+                { op: "llm.model", model: "models/gemini-3-pro-preview" },
+                { op: "llm.thinking", effort: "minimal" },
+                { op: "llm.text", role: "user", content: "hi" },
+            ]),
+        ).toEqual({
+            model: "models/gemini-3-pro-preview",
+            contents: [{ role: "user", parts: [{ text: "hi" }] }],
+        });
+
+        expect(() =>
+            GeminiTranslator.toBody(
+                [
+                    { op: "llm.model", model: "models/gemini-3-pro-preview" },
+                    { op: "llm.thinking", effort: "minimal" },
+                    { op: "llm.text", role: "user", content: "hi" },
+                ],
+                { strict: true },
+            ),
+        ).toThrow(
+            'thinkingLevel does not support llm.thinking effort "minimal"',
+        );
+
+        expect(
+            GeminiTranslator.toBody(
+                [
+                    { op: "llm.model", model: "models/gemini-2.5-flash" },
+                    { op: "llm.thinking", effort: "minimal" },
+                    { op: "llm.text", role: "user", content: "hi" },
+                ],
+                { strict: true },
+            ),
+        ).toEqual({
+            model: "models/gemini-2.5-flash",
+            generationConfig: {
+                thinkingConfig: { thinkingBudget: 512 },
+            },
+            contents: [{ role: "user", parts: [{ text: "hi" }] }],
+        });
+
+        expect(
+            GeminiTranslator.toBody(
+                [
+                    { op: "llm.model", model: "models/gemini-2.5-pro" },
+                    { op: "llm.thinking", effort: "minimal" },
+                    { op: "llm.text", role: "user", content: "hi" },
+                ],
+                { strict: true },
+            ),
+        ).toEqual({
+            model: "models/gemini-2.5-pro",
+            generationConfig: {
+                thinkingConfig: { thinkingBudget: 512 },
+            },
+            contents: [{ role: "user", parts: [{ text: "hi" }] }],
+        });
+    });
+
+    test("llm.thinking effort none lowers to budget 0 on Gemini 2.5 Flash and drops with a warning on Gemini 2.5 Pro and Gemini 3", () => {
+        expect(
+            GeminiTranslator.toBody(
+                [
+                    { op: "llm.model", model: "models/gemini-2.5-flash" },
+                    { op: "llm.thinking", effort: "none" },
+                    { op: "llm.text", role: "user", content: "hi" },
+                ],
+                { strict: true },
+            ),
+        ).toEqual({
+            model: "models/gemini-2.5-flash",
+            generationConfig: {
+                thinkingConfig: { thinkingBudget: 0 },
+            },
+            contents: [{ role: "user", parts: [{ text: "hi" }] }],
+        });
+
+        expect(
+            GeminiTranslator.toBody([
+                { op: "llm.model", model: "models/gemini-2.5-pro" },
+                { op: "llm.thinking", effort: "none" },
+                { op: "llm.text", role: "user", content: "hi" },
+            ]),
+        ).toEqual({
+            model: "models/gemini-2.5-pro",
+            contents: [{ role: "user", parts: [{ text: "hi" }] }],
+        });
+
+        expect(() =>
+            GeminiTranslator.toBody(
+                [
+                    { op: "llm.model", model: "models/gemini-2.5-pro" },
+                    { op: "llm.thinking", effort: "none" },
+                    { op: "llm.text", role: "user", content: "hi" },
+                ],
+                { strict: true },
+            ),
+        ).toThrow('cannot disable thinking for llm.thinking effort "none"');
+
+        expect(
+            GeminiTranslator.toBody([
+                { op: "llm.model", model: "models/gemini-3.5-flash" },
+                { op: "llm.thinking", effort: "none" },
+                { op: "llm.text", role: "user", content: "hi" },
+            ]),
+        ).toEqual({
+            model: "models/gemini-3.5-flash",
+            contents: [{ role: "user", parts: [{ text: "hi" }] }],
+        });
+
+        expect(() =>
+            GeminiTranslator.toBody(
+                [
+                    { op: "llm.model", model: "models/gemini-3.5-flash" },
+                    { op: "llm.thinking", effort: "none" },
+                    { op: "llm.text", role: "user", content: "hi" },
+                ],
+                { strict: true },
+            ),
+        ).toThrow('thinkingLevel does not support llm.thinking effort "none"');
+    });
 });
 
 describe("gemini responses", () => {

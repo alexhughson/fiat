@@ -22,7 +22,8 @@ export type StopReason =
 
 export type ToolChoice = "auto" | "none" | "required" | { name: string };
 export type ServerToolKind = "web_search" | "code_execution";
-export type ThinkingEffort = "low" | "medium" | "high" | "xhigh" | "max";
+export type ThinkingEffort =
+    "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 export type Base64MediaSource = {
     type: "base64";
     mediaType: string;

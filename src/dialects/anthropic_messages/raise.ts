@@ -17,9 +17,9 @@ import {
     asRecord,
     asString,
     asStringArray,
-    asThinkingEffort,
 } from "../../core/wire.js";
 import type {
+    AnthropicEffort,
     WireAnthropicMessage,
     WireAnthropicStreamEvent,
     WireBlock,
@@ -107,7 +107,7 @@ export function raiseOutputConfig(program: Program): Program {
         if (effort != null) {
             out.push({
                 op: "llm.thinking",
-                effort: asThinkingEffort(effort, "output_config.effort"),
+                effort: asAnthropicEffort(effort, "output_config.effort"),
             });
         }
         if (format == null) {
@@ -658,6 +658,21 @@ function toolResultMetaFields(
     if (Array.isArray(block.content)) fields.content = block.content;
     if (block.cache_control != null) fields.cache_control = block.cache_control;
     return Object.keys(fields).length > 0 ? fields : undefined;
+}
+
+function asAnthropicEffort(value: unknown, what: string): AnthropicEffort {
+    if (
+        value === "low" ||
+        value === "medium" ||
+        value === "high" ||
+        value === "xhigh" ||
+        value === "max"
+    ) {
+        return value;
+    }
+    throw new Error(
+        `${what}: expected low, medium, high, xhigh, or max, got ${JSON.stringify(value)}`,
+    );
 }
 
 function missing(field: string): never {

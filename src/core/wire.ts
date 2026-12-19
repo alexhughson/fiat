@@ -59,6 +59,8 @@ export function asStringArray(value: unknown, what: string): string[] {
 
 export function asThinkingEffort(value: unknown, what: string): ThinkingEffort {
     if (
+        value === "none" ||
+        value === "minimal" ||
         value === "low" ||
         value === "medium" ||
         value === "high" ||
@@ -68,6 +70,6 @@ export function asThinkingEffort(value: unknown, what: string): ThinkingEffort {
         return value;
     }
     throw new Error(
-        `${what}: expected low, medium, high, xhigh, or max, got ${JSON.stringify(value)}`,
+        `${what}: expected none, minimal, low, medium, high, xhigh, or max, got ${JSON.stringify(value)}`,
     );
 }

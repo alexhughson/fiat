@@ -43,7 +43,14 @@ field.
 
 - Insert `max_tokens: 4096` when absent.
 - Remove unsupported sampling params by default; throw in strict mode.
-- Lower `llm.thinking` to the model's supported thinking wire shape.
+- Lower `llm.thinking` to the model's supported thinking wire shape:
+    - `none` omits `thinking` on models where thinking is off by default, writes
+      `thinking` with `type` `"disabled"` on models where thinking is on by
+      default and can be disabled (`claude-sonnet-5`, `claude-opus-5`,
+      `claude-haiku-5-5`), and drops `llm.thinking` with a warning on always-on
+      models (throwing in strict mode).
+    - `minimal` drops `llm.thinking` with a warning by default and throws in
+      strict mode.
 - Clamp unsupported thinking efforts by default; throw in strict mode.
 - Media model validation is hard failure even in lenient mode. It never drops
   media.
