@@ -6,9 +6,10 @@ optional stream events.
 ```ts
 export const OpenAIChatDialect = {
     name: "openai_chat",
-    request: { fromWire, toWire, raise, lower, legalizations },
+    request: { fromWire, toWire, raise, lower },
     response: { fromWire, toWire, raise, lower },
     responseStream: { fromWire, toWire, raise, lower },
+    rules,
 } satisfies Dialect;
 ```
 
@@ -60,6 +61,11 @@ Per-call extensions belong in:
 
 Do not mutate exported stage arrays after import; `stagePipeline` snapshots
 them.
+
+Translator-scoped rewrite and conformance rules live on `Dialect.rules` as
+`Rule` objects (`{ name, phase, kinds, run }`). Call
+`translator.withRules((rules) => ...)` to derive a new `Translator` with added,
+removed, or reordered rules without changing the original translator.
 
 ## When to define a dialect op
 

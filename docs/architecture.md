@@ -9,8 +9,9 @@ source wire
   -> source raise
   -> core program
   -> caller transforms
+  -> target core rules
   -> target lower
-  -> target legalizations
+  -> target lowered rules
   -> foreign residual cleanup
   -> target toWire
   -> target wire
@@ -65,14 +66,25 @@ Anthropic.
 
 ## Legalizations
 
-Legalizations run after `lower` and `afterLower`, before foreign residual
-cleanup and `toWire`.
+Each `Dialect` holds an ordered `rules` list of `Rule` entries. A rule sets
+`name`, `phase` (`"core"` or `"lowered"`), `kinds` (`"request"`, `"response"`,
+`"response_stream"`), and `run(program, target)`.
 
-Use them for endpoint conformance:
+- `core` rules run after `beforeLower` and before `lower`, on the core program.
+- `lowered` rules run after `lower` and `afterLower`, before foreign residual
+  cleanup and `toWire`.
+
+Each phase builds a `Target` with the dialect name, kind, strict flag, and the
+first `llm.model` op the program holds when that phase starts. Built-in
+legalizations are `lowered` rules on their dialect:
 
 - insert Anthropic `max_tokens` when absent;
 - remove or reject sampling params for models that do not accept them;
 - map portable thinking effort onto a model-specific wire shape.
+
+`Translator.rules` lists the translator's rules. `Translator.withRules(edit)`
+returns a new `Translator` with the edited rule list and leaves the original
+unchanged.
 
 With `{ strict: true }`, unsupported caller intent should throw instead of
 being cleaned up.

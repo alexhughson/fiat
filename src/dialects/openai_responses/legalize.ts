@@ -1,6 +1,6 @@
 import { LintError } from "../../core/lint.js";
 import { opData, type Program } from "../../core/ops.js";
-import type { Target } from "../../core/rewrite.js";
+import type { Rule, Target } from "../../core/rewrite.js";
 import type { WireInputItem } from "./ops.js";
 
 export const validateModalities = (
@@ -48,5 +48,11 @@ function supportsModality(model: string, modality: string): boolean {
     }
 }
 
-export const legalizations: ((program: Program, target: Target) => Program)[] =
-    [validateModalities];
+export const rules: Rule[] = [
+    {
+        name: "openai_responses.validate_modalities",
+        phase: "lowered",
+        kinds: ["request"],
+        run: validateModalities,
+    },
+];

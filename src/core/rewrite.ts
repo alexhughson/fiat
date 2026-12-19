@@ -9,6 +9,13 @@ export interface Target {
     strict?: boolean;
 }
 
+export interface Rule {
+    name: string;
+    phase: "core" | "lowered";
+    kinds: Target["kind"][];
+    run: (program: Program, target: Target) => Program;
+}
+
 // raise and lower are pipelines of stages, not monolithic switches. A stage
 // is any Program -> Program function that rewrites the ops it cares about
 // and passes everything else through untouched. That passthrough is load-

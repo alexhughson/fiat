@@ -192,4 +192,123 @@ describe("legalize rules", () => {
             messages: [{ role: "developer" }, { role: "user" }],
         });
     });
+
+    test("a core rule runs after drops and beforeLower, and its model change reaches lowered rules", () => {
+        const seenOps: string[][] = [];
+        const seenTargets: Target[] = [];
+        const rerouteModel: Rule = {
+            name: "user.reroute_model",
+            phase: "core",
+            kinds: ["request"],
+            run: (program, target) => {
+                seenOps.push(program.map((op) => op.op));
+                seenTargets.push(target);
+                return program.map((op) =>
+                    op.op === "llm.model"
+                        ? { op: "llm.model", model: "gpt-5.2" }
+                        : op,
+                );
+            },
+        };
+        const recordLoweredTarget: Rule = {
+            name: "user.record_lowered_target",
+            phase: "lowered",
+            kinds: ["request"],
+            run: (program, target) => {
+                seenTargets.push(target);
+                return program;
+            },
+        };
+        const translator = OpenAIChatTranslator.withRules((rules) => [
+            rerouteModel,
+            ...rules,
+            recordLoweredTarget,
+        ]);
+
+        const body = translator.toBody(
+            [
+                { op: "meta.trace", traceId: "trace-1" },
+                { op: "response.stop", reason: "end_turn" },
+                { op: "llm.model", model: "deepseek-chat" },
+                { op: "llm.text", role: "system", content: "be brief" },
+                { op: "llm.text", role: "user", content: "hi" },
+            ],
+            {
+                beforeLower: (program) =>
+                    program.map((op) =>
+                        op.op === "llm.model"
+                            ? { op: "llm.model", model: "gpt-4o" }
+                            : op,
+                    ),
+                strict: true,
+            },
+        );
+
+        expect(seenOps).toEqual([["llm.model", "llm.text", "llm.text"]]);
+        expect(seenTargets).toEqual([
+            {
+                dialect: "openai_chat",
+                kind: "request",
+                model: "gpt-4o",
+                strict: true,
+            },
+            {
+                dialect: "openai_chat",
+                kind: "request",
+                model: "gpt-5.2",
+                strict: true,
+            },
+        ]);
+        expect(body).toEqual({
+            model: "gpt-5.2",
+            messages: [
+                { role: "developer", content: "be brief" },
+                { role: "user", content: "hi" },
+            ],
+        });
+    });
+
+    test("response_stream rules run on stream lowering only", () => {
+        const seen: Target[] = [];
+        const tagStreamDelta: Rule = {
+            name: "user.tag_stream_delta",
+            phase: "core",
+            kinds: ["response_stream"],
+            run: (program, target) => {
+                seen.push(target);
+                return program.map((op) =>
+                    op.op === "response.text_delta"
+                        ? { ...op, content: `[stream] ${op.content}` }
+                        : op,
+                );
+            },
+        };
+        const translator = OpenAIChatTranslator.withRules((rules) => [
+            ...rules,
+            tagStreamDelta,
+        ]);
+
+        translator.toBody([
+            { op: "llm.model", model: "gpt-4o" },
+            { op: "llm.text", role: "user", content: "hi" },
+        ]);
+        expect(seen).toEqual([]);
+
+        const chunk = translator.toStreamResponse([
+            { op: "llm.model", model: "gpt-4o" },
+            { op: "response.text_delta", content: "hello" },
+        ]);
+
+        expect(seen).toEqual([
+            {
+                dialect: "openai_chat",
+                kind: "response_stream",
+                model: "gpt-4o",
+            },
+        ]);
+        expect(chunk).toMatchObject({
+            model: "gpt-4o",
+            choices: [{ delta: { content: "[stream] hello" } }],
+        });
+    });
 });

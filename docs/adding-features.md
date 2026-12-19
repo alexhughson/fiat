@@ -12,7 +12,7 @@ Start by choosing the owner of the change.
 ## Repo map
 
 ```text
-src/core/                 shared Program, Op, Stage, Dialect, pipeline code
+src/core/                 shared Program, Op, Stage, Rule, Dialect, pipeline code
 src/dialects/<name>/      endpoint ops, wire codec, raise/lower, legalizers
 test/dialects/<name>/     dialect round-trips and stage tests
 test/translate.test.ts    cross-dialect behavior
@@ -53,8 +53,8 @@ substantially from core IR.
 ## Add a legalization or lint
 
 1. Add the function in `src/dialects/<name>/legalize.ts`.
-2. Append it to the dialect's `legalizations` array and attach that array to
-   the request or response codec.
+2. Append a `Rule` entry (`name`, `phase: "lowered"`, `kinds`, `run`) to the
+   dialect's `rules` array and attach `rules` to `<Name>Dialect`.
 3. Scope by `target.model` inside the function.
 4. Test default behavior, strict-mode failure, and a no-op model.
 

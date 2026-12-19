@@ -1,7 +1,7 @@
 import type { Dialect } from "../../core/registry.js";
 import { makeTranslator } from "../../core/translator.js";
 import { DIALECT } from "./ops.js";
-import { legalizations } from "./legalize.js";
+import { rules } from "./legalize.js";
 import { lowerRequest, lowerResponse, lowerStreamResponse } from "./lower.js";
 import { raise, raiseStreamResponse } from "./raise.js";
 import {
@@ -20,7 +20,6 @@ export const AnthropicMessagesDialect = {
         toWire: requestToWire,
         raise,
         lower: lowerRequest,
-        legalizations,
     },
     response: {
         fromWire: responseFromWire,
@@ -35,6 +34,7 @@ export const AnthropicMessagesDialect = {
         lower: lowerStreamResponse,
         eventPerOp: true,
     },
+    rules,
 } satisfies Dialect;
 
 export const AnthropicTranslator = makeTranslator(AnthropicMessagesDialect);

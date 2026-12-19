@@ -8,7 +8,7 @@ import {
     type Program,
     type ThinkingEffort,
 } from "../../core/ops.js";
-import type { Target } from "../../core/rewrite.js";
+import type { Rule, Target } from "../../core/rewrite.js";
 import type { WireContent } from "./ops.js";
 
 // Consumes the model-free gemini.thinking carrier lowerThinking produces and
@@ -318,5 +318,23 @@ function geminiModalities(program: Program): Set<string> {
     return modalities;
 }
 
-export const legalizations: ((program: Program, target: Target) => Program)[] =
-    [legalizeGeminiThinking, legalizeThinkingLevel, validateModalities];
+export const rules: Rule[] = [
+    {
+        name: "gemini.thinking",
+        phase: "lowered",
+        kinds: ["request"],
+        run: legalizeGeminiThinking,
+    },
+    {
+        name: "gemini.thinking_level",
+        phase: "lowered",
+        kinds: ["request"],
+        run: legalizeThinkingLevel,
+    },
+    {
+        name: "gemini.validate_modalities",
+        phase: "lowered",
+        kinds: ["request"],
+        run: validateModalities,
+    },
+];

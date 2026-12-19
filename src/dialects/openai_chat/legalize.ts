@@ -1,6 +1,6 @@
 import { LintError } from "../../core/lint.js";
 import { opData, type OpOf, type Program } from "../../core/ops.js";
-import type { Target } from "../../core/rewrite.js";
+import type { Rule, Target } from "../../core/rewrite.js";
 import type { WireMessage } from "./ops.js";
 
 export const omitReasoningEffortWithToolsForGPT55Chat = (
@@ -110,10 +110,29 @@ function supportsOpenAIVision(model: string): boolean {
     return /^(?:gpt-5|gpt-4o|gpt-4\.1|o\d)(?:[.-]|$)/.test(model);
 }
 
-export const legalizations: ((program: Program, target: Target) => Program)[] =
-    [
-        omitReasoningEffortWithToolsForGPT55Chat,
-        useMaxCompletionTokensForReasoningChatModels,
-        useDeveloperMessagesForReasoningChatModels,
-        validateModalities,
-    ];
+export const rules: Rule[] = [
+    {
+        name: "openai_chat.omit_thinking_with_tools",
+        phase: "lowered",
+        kinds: ["request"],
+        run: omitReasoningEffortWithToolsForGPT55Chat,
+    },
+    {
+        name: "openai_chat.max_completion_tokens",
+        phase: "lowered",
+        kinds: ["request"],
+        run: useMaxCompletionTokensForReasoningChatModels,
+    },
+    {
+        name: "openai_chat.developer_messages",
+        phase: "lowered",
+        kinds: ["request"],
+        run: useDeveloperMessagesForReasoningChatModels,
+    },
+    {
+        name: "openai_chat.validate_modalities",
+        phase: "lowered",
+        kinds: ["request"],
+        run: validateModalities,
+    },
+];
