@@ -5,7 +5,7 @@
 // appended after them. Extend by appending to the stage arrays.
 
 import { opData, type Op, type OpOf, type Program } from "../../core/ops.js";
-import { LintError } from "../../core/lint.js";
+import { LintError, lintOrWarn } from "../../core/lint.js";
 import {
     assertAudioSource,
     assertDocumentSource,
@@ -14,7 +14,7 @@ import {
 } from "../../core/media.js";
 import { dropReasoning } from "../../core/reasoning.js";
 import * as usage from "../../core/usage.js";
-import { stagePipeline, type Stage } from "../../core/rewrite.js";
+import { stagePipeline, type Stage, type Target } from "../../core/rewrite.js";
 import { lowerFinishReason } from "./raise.js";
 import type {
     OpenAIChatMessageMeta,
@@ -52,6 +52,7 @@ export const lowerResponse: Stage = stagePipeline(lowerResponseStages);
 export const lowerStreamResponseStages: Stage[] = [
     dropReasoning,
     dropAnthropicTextMeta,
+    dropStreamLifecycleOps,
     lowerStopReasons,
     lowerUsageCounts,
 ];
@@ -59,6 +60,29 @@ export const lowerStreamResponseStages: Stage[] = [
 export const lowerStreamResponse: Stage = stagePipeline(
     lowerStreamResponseStages,
 );
+
+// OpenAI Chat Completions streams send only chat.completion.chunk payloads and
+// have no separate response-start, text-block-start, or content-block-stop
+// events.
+export function dropStreamLifecycleOps(
+    program: Program,
+    target?: Target,
+): Program {
+    return program.filter((op) => {
+        if (
+            op.op !== "response.start" &&
+            op.op !== "response.text_start" &&
+            op.op !== "response.block_stop"
+        ) {
+            return true;
+        }
+        lintOrWarn(
+            target?.strict,
+            `openai_chat stream lower dropped ${op.op} because Chat Completions chunks have no corresponding lifecycle event`,
+        );
+        return false;
+    });
+}
 
 // The text of an anthropic text block is already an llm.text op. The keys
 // beside it (citations, cache_control) have no place on this wire.

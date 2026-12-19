@@ -112,6 +112,11 @@ export type CoreOp =
           reasoningTokens?: number;
       }
     | { op: "response.stop"; reason: StopReason }
+    | { op: "response.start" }
+    | {
+          op: "response.text_start";
+          index?: number;
+      }
     | {
           op: "response.text_delta";
           index?: number;
@@ -124,6 +129,10 @@ export type CoreOp =
           id?: string;
           name?: string;
           arguments?: string;
+      }
+    | {
+          op: "response.block_stop";
+          index?: number;
       };
 
 // A lower-dialect op living inside a core program (a residual), or any op in

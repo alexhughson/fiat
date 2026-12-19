@@ -4,6 +4,8 @@ import {
     AnthropicTranslator,
     GeminiTranslator,
     OpenAIChatTranslator,
+    OpenAIRealtimeTranslator,
+    OpenAIResponsesTranslator,
     type Program,
     type Translator,
 } from "../src/index";
@@ -189,3 +191,98 @@ test("docs/ops/response.usage.md shows the type of response.usage that src/core/
         ["{", ...params!.map((param) => `    ${param};`), "}"].join("\n"),
     );
 });
+
+const streamOpPages: {
+    page: string;
+    op: string;
+    runs: { source: Translator; target: Translator }[];
+}[] = [
+    {
+        page: "response.start.md",
+        op: "response.start",
+        runs: [
+            { source: AnthropicTranslator, target: OpenAIResponsesTranslator },
+            { source: AnthropicTranslator, target: GeminiTranslator },
+        ],
+    },
+    {
+        page: "response.text_start.md",
+        op: "response.text_start",
+        runs: [
+            { source: AnthropicTranslator, target: AnthropicTranslator },
+            { source: AnthropicTranslator, target: OpenAIRealtimeTranslator },
+        ],
+    },
+    {
+        page: "response.block_stop.md",
+        op: "response.block_stop",
+        runs: [
+            { source: AnthropicTranslator, target: AnthropicTranslator },
+            { source: AnthropicTranslator, target: OpenAIResponsesTranslator },
+        ],
+    },
+];
+
+for (const { page, op, runs: opRuns } of streamOpPages) {
+    const pageExamples = examplesOf(page);
+
+    test(`docs/ops/${page} has two examples of four json blocks`, () => {
+        expect(pageExamples.map((example) => example.blocks.length)).toEqual([
+            4, 4,
+        ]);
+    });
+
+    for (const [index, { heading, blocks }] of pageExamples.entries()) {
+        test(`docs/ops/${page} ${heading}: every json block matches the run`, () => {
+            const { source, target } = opRuns[index]!;
+            const [wireIn, raised, lower, out] = blocks;
+
+            const raisedProgram = source.fromStreamResponse(
+                JSON.parse(wireIn!),
+            );
+            expect(printed(raisedProgram)).toBe(raised!);
+
+            let lowerProgram: Program | undefined;
+            const outEvents = target.toStreamResponses(JSON.parse(raised!), {
+                afterLower: (program) => {
+                    lowerProgram = program;
+                    return program;
+                },
+            });
+            expect(printed(lowerProgram)).toBe(lower!);
+            expect(printed(outEvents)).toBe(out!);
+        });
+    }
+
+    test(`docs/ops/${page} shows the type of ${op} that src/core/ops.ts declares`, () => {
+        const source = read("../src/core/ops.ts");
+        const escaped = op.replace(".", "\\.");
+        const singleLine = new RegExp(
+            `^ {4}\\| \\{ (op: "${escaped}".*?) \\}$`,
+            "m",
+        ).exec(source)?.[1];
+        const multiLine = new RegExp(
+            `\\| \\{\\n( {10}op: "${escaped}";\\n(?: {10}\\w+\\??: [^;]+;\\n)*) {6}\\}`,
+        ).exec(source)?.[1];
+        const params = singleLine
+            ? singleLine
+                  .split("; ")
+                  .map((param) =>
+                      param.replace(/^(\w+)\?: (.*)$/, "$1: $2 | null"),
+                  )
+            : multiLine
+                  ?.trimEnd()
+                  .split("\n")
+                  .map((param) =>
+                      param
+                          .replace(/^ {10}/, "")
+                          .replace(/;$/, "")
+                          .replace(/^(\w+)\?: (.*)$/, "$1: $2 | null"),
+                  );
+        expect(params).toBeDefined();
+        const shown = /```ts\n(.*?)\n```/s.exec(read(`../docs/ops/${page}`));
+        expect(shown?.[1]).toBe(
+            ["{", ...params!.map((param) => `    ${param};`), "}"].join("\n"),
+        );
+    });
+}

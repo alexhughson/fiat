@@ -61,8 +61,11 @@ export const lowerStreamResponseStages: Stage[] = [
     lowerReasoning,
     applyTextMeta,
     lowerCompleteResponseToStreamEvents,
+    lowerStreamStart,
+    lowerStreamTextStarts,
     lowerStreamTextDeltas,
     lowerStreamToolCallDeltas,
+    lowerStreamBlockStops,
     lowerStreamStopAndUsage,
 ];
 
@@ -614,8 +617,11 @@ export function lowerCompleteResponseToStreamEvents(program: Program): Program {
     if (
         program.some(
             (op) =>
+                op.op === "response.start" ||
+                op.op === "response.text_start" ||
                 op.op === "response.text_delta" ||
-                op.op === "response.tool_call_delta",
+                op.op === "response.tool_call_delta" ||
+                op.op === "response.block_stop",
         )
     ) {
         throw new LintError(
@@ -765,6 +771,126 @@ export function lowerCompleteResponseToStreamEvents(program: Program): Program {
     return [...out, ...passthrough];
 }
 
+export function lowerStreamStart(program: Program): Program {
+    const startCount = program.filter(
+        (op) => op.op === "response.start",
+    ).length;
+    if (startCount === 0) return program;
+    if (startCount > 1) {
+        throw new LintError(
+            "anthropic_messages stream lower: expected at most one response.start op",
+        );
+    }
+
+    const boundaryIndex = program.findIndex(
+        (op) =>
+            op.op === "response.text_start" ||
+            op.op === "response.text_delta" ||
+            op.op === "response.tool_call_delta" ||
+            op.op === "response.block_stop" ||
+            op.op === "response.stop" ||
+            op.op === "anthropic_messages.stream_event",
+    );
+    const startOps =
+        boundaryIndex >= 0 ? program.slice(0, boundaryIndex) : program;
+    const rest = boundaryIndex >= 0 ? program.slice(boundaryIndex) : [];
+
+    if (!startOps.some((op) => op.op === "response.start")) {
+        throw new LintError(
+            "anthropic_messages stream lower: response.start must appear before content or stop ops",
+        );
+    }
+
+    let model: string | undefined;
+    let responseId: string | undefined;
+    let counts: usage.UsageCounts | undefined;
+    let residual: Record<string, unknown> | undefined;
+    const extraFields: Record<string, unknown> = {};
+    const passthrough: Program = [];
+
+    for (const op of startOps) {
+        switch (op.op) {
+            case "response.start":
+                break;
+            case "llm.model":
+                model = (op as OpOf<"llm.model">).model;
+                break;
+            case "response.id":
+                responseId = (op as OpOf<"response.id">).id;
+                break;
+            case "response.usage": {
+                const { op: _op, ...parts } = op as OpOf<"response.usage">;
+                counts = { ...(counts ?? {}), ...parts };
+                break;
+            }
+            case "anthropic_messages.usage":
+                residual = {
+                    ...residual,
+                    ...opData<{ usage: Record<string, unknown> }>(op).usage,
+                };
+                break;
+            case "anthropic_messages.body_field": {
+                const field = opData<{
+                    key: string;
+                    value: unknown;
+                    appliesTo?: "request" | "response";
+                }>(op);
+                if (field.appliesTo === "response") {
+                    extraFields[field.key] = field.value;
+                    break;
+                }
+                passthrough.push(op);
+                break;
+            }
+            default:
+                passthrough.push(op);
+        }
+    }
+
+    if (!model) {
+        throw new LintError(
+            "anthropic_messages stream lower: response.start requires llm.model",
+        );
+    }
+
+    const messageUsage = {
+        ...(counts ? anthropicBodyUsage(counts) : {}),
+        ...(residual ?? {}),
+    };
+
+    const message: Record<string, unknown> = {
+        id: responseId ?? `msg_${crypto.randomUUID().replaceAll("-", "")}`,
+        type: "message",
+        role: "assistant",
+        model,
+        content: [],
+        stop_reason: null,
+        stop_sequence: null,
+        usage: messageUsage,
+        ...extraFields,
+    };
+
+    return [
+        streamEvent({ type: "message_start", message }),
+        ...passthrough,
+        ...rest,
+    ];
+}
+
+export function lowerStreamTextStarts(program: Program): Program {
+    return program.flatMap((op) => {
+        if (op.op !== "response.text_start") return [op];
+        const start = op as OpOf<"response.text_start">;
+        return [
+            streamEvent({
+                type: "content_block_start",
+                index: requiredIndex(start, "response.text_start"),
+                content_block: { type: "text", text: "" },
+            }),
+        ];
+    });
+}
+
 export function lowerStreamTextDeltas(program: Program): Program {
     return program.flatMap((op) => {
         if (op.op !== "response.text_delta") return [op];
@@ -827,11 +953,27 @@ export function lowerStreamToolCallDeltas(program: Program): Program {
     });
 }
 
+export function lowerStreamBlockStops(program: Program): Program {
+    return program.flatMap((op) => {
+        if (op.op !== "response.block_stop") return [op];
+        const stop = op as OpOf<"response.block_stop">;
+        return [
+            streamEvent({
+                type: "content_block_stop",
+                index: requiredIndex(stop, "response.block_stop"),
+            }),
+        ];
+    });
+}
+
 export function lowerStreamStopAndUsage(program: Program): Program {
     const out: Program = [];
+    let insertAt = -1;
     let stopReason: string | undefined;
     let counts: usage.UsageCounts | undefined;
     let residual: Record<string, unknown> | undefined;
+    const deltaFieldOps: Op[] = [];
+    const deltaFields: Record<string, unknown> = {};
 
     for (const op of program) {
         switch (op.op) {
@@ -841,21 +983,38 @@ export function lowerStreamStopAndUsage(program: Program): Program {
                         "anthropic_messages stream lower: expected at most one response.stop op",
                     );
                 }
+                if (insertAt < 0) insertAt = out.length;
                 stopReason = lowerStopReason(
                     (op as OpOf<"response.stop">).reason,
                 );
                 break;
             case "response.usage": {
+                if (insertAt < 0) insertAt = out.length;
                 const { op: _op, ...parts } = op as OpOf<"response.usage">;
                 counts = { ...(counts ?? {}), ...parts };
                 break;
             }
             case "anthropic_messages.usage":
+                if (insertAt < 0) insertAt = out.length;
                 residual = {
                     ...residual,
                     ...opData<{ usage: Record<string, unknown> }>(op).usage,
                 };
                 break;
+            case "anthropic_messages.body_field": {
+                const field = opData<{
+                    key: string;
+                    value: unknown;
+                    appliesTo?: "request" | "response";
+                }>(op);
+                if (field.appliesTo === "response") {
+                    deltaFieldOps.push(op);
+                    deltaFields[field.key] = field.value;
+                    break;
+                }
+                out.push(op);
+                break;
+            }
             default:
                 out.push(op);
         }
@@ -878,16 +1037,21 @@ export function lowerStreamStopAndUsage(program: Program): Program {
     };
 
     if (stopReason !== undefined || Object.keys(deltaUsage).length > 0) {
-        out.push(
-            streamEvent({
-                type: "message_delta",
-                delta:
-                    stopReason !== undefined ? { stop_reason: stopReason } : {},
-                ...(Object.keys(deltaUsage).length > 0
-                    ? { usage: deltaUsage }
+        const deltaEvent = streamEvent({
+            type: "message_delta",
+            delta: {
+                ...(stopReason !== undefined
+                    ? { stop_reason: stopReason }
                     : {}),
-            }),
-        );
+                ...deltaFields,
+            },
+            ...(Object.keys(deltaUsage).length > 0
+                ? { usage: deltaUsage }
+                : {}),
+        });
+        out.splice(insertAt >= 0 ? insertAt : out.length, 0, deltaEvent);
+    } else {
+        out.push(...deltaFieldOps);
     }
     return out;
 }
@@ -1033,7 +1197,11 @@ function pushRawStreamBlockEvents(
 
 function requiredIndex(
     delta: { index?: number },
-    opName: "response.text_delta" | "response.tool_call_delta",
+    opName:
+        | "response.text_start"
+        | "response.text_delta"
+        | "response.tool_call_delta"
+        | "response.block_stop",
 ): number {
     if (typeof delta.index !== "number") {
         throw new LintError(

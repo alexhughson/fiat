@@ -88,8 +88,11 @@ not mapped: only Anthropic writes `llm.reasoning` into a stream response.
 | `response.id`              | `id`                                   | the provider's id for a complete response; see Response id below   |
 | `response.stop`            | normalized stop reason                 | provider enum values map here                                      |
 | `response.usage`           | six optional token-count parts         | non-overlapping parts, no total; see [page](ops/response.usage.md) |
+| `response.start`           | none                                   | stream response start; see [page](ops/response.start.md)           |
+| `response.text_start`      | `index?`                               | stream text block start; see [page](ops/response.text_start.md)    |
 | `response.text_delta`      | `index?`, `role?`, `content`           | stream text delta                                                  |
 | `response.tool_call_delta` | `index?`, `id?`, `name?`, `arguments?` | stream tool-call delta                                             |
+| `response.block_stop`      | `index?`                               | stream content block stop; see [page](ops/response.block_stop.md)  |
 
 Assistant responses raise to `llm.text` and `llm.tool_call`. That is why a
 response program can be appended to the next request program.
@@ -122,9 +125,12 @@ ops, the last one is written. When a program holds none, four dialects invent
 an id and `gemini` writes no `responseId`.
 
 Lowering a program to a request body removes `response.id`, like every other
-`response.*` op. Among the stream codecs, only the `anthropic_messages` one
-that lowers a complete response to stream events reads the op: it writes the
-id into `message_start.message.id`.
+`response.*` op. In stream codecs, `anthropic_messages` raises `response.id`
+from `message_start.message.id`, and every dialect's stream lowering writes
+`response.id` into its stream id field (`message_start.message.id` in
+`anthropic_messages`, `response.id` in `openai_responses` and
+`openai_realtime`, top-level `id` in `openai_chat`, and `responseId` in
+`gemini`).
 
 ## Host ops
 
