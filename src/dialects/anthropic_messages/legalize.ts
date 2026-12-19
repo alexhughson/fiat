@@ -2,7 +2,13 @@
 // lowering, before toWire. This is where endpoint/model quirks live.
 
 import { LintError, lintOrWarn } from "../../core/lint.js";
-import { opData, type Op, type OpOf, type Program } from "../../core/ops.js";
+import {
+    opData,
+    type Op,
+    type OpOf,
+    type Program,
+    type ThinkingEffort,
+} from "../../core/ops.js";
 import { firstOp } from "../../core/program.js";
 import type { Target } from "../../core/rewrite.js";
 import { asThinkingEffort } from "../../core/wire.js";
@@ -117,7 +123,7 @@ export const legalizeThinking = (program: Program, target: Target): Program => {
     }
 
     const thinking = opData<{
-        adaptiveEffort?: AnthropicEffort;
+        adaptiveEffort?: ThinkingEffort;
         manualBudgetTokens?: number;
         display?: "summarized" | "omitted";
     }>(thinkingOps[0]!);
@@ -173,11 +179,19 @@ function rejectsExplicitSampling(model?: string): boolean {
 }
 
 function hasThinking(program: Program): boolean {
-    return program.some(
-        (op) =>
-            op.op === "anthropic_messages.thinking" ||
-            op.op === "anthropic_messages.thinking_config",
-    );
+    return program.some((op) => {
+        if (op.op === "anthropic_messages.thinking") {
+            return (
+                opData<{ adaptiveEffort?: ThinkingEffort }>(op)
+                    .adaptiveEffort !== "none"
+            );
+        }
+        if (op.op === "anthropic_messages.thinking_config") {
+            const value = opData<{ value: unknown }>(op).value;
+            return !(isRecord(value) && value.type === "disabled");
+        }
+        return false;
+    });
 }
 
 function hasRawThinkingParam(program: Program): boolean {
@@ -188,12 +202,31 @@ function thinkingParamsForModel(
     program: Program,
     model: string,
     thinking: {
-        adaptiveEffort?: AnthropicEffort;
+        adaptiveEffort?: ThinkingEffort;
         manualBudgetTokens?: number;
         display?: "summarized" | "omitted";
     },
     strict: boolean,
 ): Op[] {
+    if (thinking.adaptiveEffort === "none") {
+        if (thinkingAlwaysOn(model)) {
+            lintOrWarn(
+                strict,
+                `${model}: thinking cannot be disabled on the Anthropic Messages API`,
+            );
+            return [];
+        }
+        if (thinkingOnByDefault(model)) {
+            return [
+                {
+                    op: "anthropic_messages.thinking_config",
+                    value: { type: "disabled" },
+                },
+            ];
+        }
+        return [];
+    }
+
     if (usesAdaptiveThinking(model)) {
         const effort = legalizeEffortForModel(
             model,
@@ -212,6 +245,15 @@ function thinkingParamsForModel(
         ];
     }
 
+    if (
+        thinking.manualBudgetTokens == null &&
+        thinking.adaptiveEffort === "minimal"
+    ) {
+        lintOrWarn(
+            strict,
+            `${model}: manual thinking does not support effort "minimal", clamped to budget_tokens 1024`,
+        );
+    }
     const budget =
         thinking.manualBudgetTokens ??
         thinkingBudgetForEffort(thinking.adaptiveEffort ?? "medium");
@@ -251,6 +293,19 @@ function thinkingParamsForModel(
     ];
 }
 
+function thinkingAlwaysOn(model: string): boolean {
+    return /^claude-(?:fable-5|mythos(?:-5|-preview)?|opus-5-5|sonnet-5-5)(?:-|$)/.test(
+        model,
+    );
+}
+
+function thinkingOnByDefault(model: string): boolean {
+    return (
+        !thinkingAlwaysOn(model) &&
+        /^claude-(?:sonnet-5|opus-5|haiku-5-5)(?:-|$)/.test(model)
+    );
+}
+
 function usesAdaptiveThinking(model: string): boolean {
     return /^claude-(?:sonnet-5|sonnet-4-6|opus-4-[678]|fable-5|mythos(?:-5|-preview)?)(?:-|$)/.test(
         model,
@@ -263,12 +318,9 @@ function legalizeEffortForModel(
     strict: boolean,
 ): AnthropicEffort | undefined {
     if (effort == null) return undefined;
-    let parsed: AnthropicEffort;
+    let parsed: ThinkingEffort;
     try {
-        parsed = asThinkingEffort(
-            effort,
-            "output_config.effort",
-        ) as AnthropicEffort;
+        parsed = asThinkingEffort(effort, "output_config.effort");
     } catch (error) {
         if (strict) throw error;
         console.warn(`metamodel: ${(error as Error).message}`);
@@ -280,6 +332,20 @@ function legalizeEffortForModel(
             `${model}: output_config.effort is not supported by the Anthropic Messages API`,
         );
         return undefined;
+    }
+    if (parsed === "none") {
+        lintOrWarn(
+            strict,
+            `${model}: output_config.effort "none" is not supported by the Anthropic Messages API`,
+        );
+        return undefined;
+    }
+    if (parsed === "minimal") {
+        lintOrWarn(
+            strict,
+            `${model}: output_config.effort "minimal" is not supported by the Anthropic Messages API, clamped to "low"`,
+        );
+        return "low";
     }
     if (parsed === "max") {
         const clamped = supportsXHighEffort(model) ? "xhigh" : "high";
@@ -357,8 +423,11 @@ function outputConfigWithEffort(
     ];
 }
 
-function thinkingBudgetForEffort(effort: AnthropicEffort): number {
+function thinkingBudgetForEffort(
+    effort: Exclude<ThinkingEffort, "none">,
+): number {
     switch (effort) {
+        case "minimal":
         case "low":
             return 1024;
         case "medium":

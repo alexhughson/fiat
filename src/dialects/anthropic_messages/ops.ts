@@ -5,6 +5,8 @@
 // tool_choice are trivially bijective renames of core ops, so fromWire/toWire
 // handle them directly and they never appear as dialect ops.
 
+import type { ThinkingEffort } from "../../core/ops.js";
+
 export const DIALECT = "anthropic_messages";
 
 export interface WireBlock {
@@ -93,7 +95,7 @@ export type AnthropicMessagesOp =
       }
     | {
           op: "anthropic_messages.thinking";
-          adaptiveEffort?: AnthropicEffort;
+          adaptiveEffort?: ThinkingEffort;
           manualBudgetTokens?: number;
           display?: "summarized" | "omitted";
       }

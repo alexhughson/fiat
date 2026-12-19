@@ -374,6 +374,47 @@ describe("openai_responses requests", () => {
         });
     });
 
+    test("reasoning effort none omits summary and encrypted-content include, and minimal keeps them", () => {
+        const noneBody = {
+            model: "gpt-5.1",
+            reasoning: { effort: "none" },
+            input: [
+                {
+                    type: "message",
+                    role: "user",
+                    content: [{ type: "input_text", text: "hi" }],
+                },
+            ],
+        };
+        expect(
+            OpenAIResponsesTranslator.toBody(
+                OpenAIResponsesTranslator.fromBody(noneBody),
+            ),
+        ).toEqual(noneBody);
+
+        const minimalProgram = OpenAIResponsesTranslator.fromBody({
+            model: "gpt-5",
+            reasoning: { effort: "minimal" },
+            input: "hi",
+        });
+        expect(minimalProgram).toContainEqual({
+            op: "llm.thinking",
+            effort: "minimal",
+        });
+        expect(OpenAIResponsesTranslator.toBody(minimalProgram)).toEqual({
+            model: "gpt-5",
+            reasoning: { effort: "minimal", summary: "auto" },
+            include: ["reasoning.encrypted_content"],
+            input: [
+                {
+                    type: "message",
+                    role: "user",
+                    content: [{ type: "input_text", text: "hi" }],
+                },
+            ],
+        });
+    });
+
     test("minimal hosted server tools raise to core and lower from name-only choice", () => {
         const program = OpenAIResponsesTranslator.fromBody({
             model: "gpt-4o-mini",

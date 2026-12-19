@@ -5,14 +5,19 @@ import {
     type OpOf,
     type Program,
     type ServerToolKind,
-    type ThinkingEffort,
     type ToolChoice,
 } from "../../core/ops.js";
 import { firstOp } from "../../core/program.js";
 import { declaredToolsByName, type DeclaredTool } from "../../core/tools.js";
 import { LintError } from "../../core/lint.js";
 import { mergeUsageObjects } from "../../core/usage.js";
-import { asArray, asNumber, asRecord, asString } from "../../core/wire.js";
+import {
+    asArray,
+    asNumber,
+    asRecord,
+    asString,
+    asThinkingEffort,
+} from "../../core/wire.js";
 import type { WireInputItem, WireOutputItem, WireTool } from "./ops.js";
 
 // The nested usage objects whose keys merge key-wise when several usage ops
@@ -73,10 +78,10 @@ export function requestFromWire(wire: unknown): Program {
                 if (reasoning.effort != null) {
                     program.push({
                         op: "llm.thinking",
-                        effort: asString(
+                        effort: asThinkingEffort(
                             reasoning.effort,
                             "reasoning.effort",
-                        ) as ThinkingEffort,
+                        ),
                     });
                 }
                 break;
@@ -147,13 +152,19 @@ export function requestToWire(program: Program): unknown {
             case "llm.max_output_tokens":
                 body.max_output_tokens = op.value;
                 break;
-            case "llm.thinking":
-                body.reasoning = {
-                    effort: (op as OpOf<"llm.thinking">).effort,
-                    summary: "auto",
-                };
-                body.include = [REASONING_ENCRYPTED_CONTENT];
+            case "llm.thinking": {
+                const effort = (op as OpOf<"llm.thinking">).effort;
+                if (effort === "none") {
+                    body.reasoning = { effort: "none" };
+                } else {
+                    body.reasoning = {
+                        effort,
+                        summary: "auto",
+                    };
+                    body.include = [REASONING_ENCRYPTED_CONTENT];
+                }
                 break;
+            }
             case "llm.text": {
                 const text = op as OpOf<"llm.text">;
                 if (text.role === "system") instructions.push(text.content);

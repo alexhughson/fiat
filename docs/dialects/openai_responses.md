@@ -22,7 +22,10 @@ OpenAI Responses (`POST /v1/responses`). Code:
 | minimal web search / code interpreter tools | `llm.server_tool`                   |
 | portable tool choice                        | `llm.tool_choice`                   |
 
-Lowering `llm.thinking` also requests `reasoning.encrypted_content`.
+Lowering `llm.thinking` with an effort other than `none` also sets
+`reasoning.summary` to `"auto"` and requests `reasoning.encrypted_content`.
+Lowering `llm.thinking` with effort `none` sets only `reasoning.effort` to
+`"none"`, without `summary` or `include`.
 
 ## Dialect ops
 
