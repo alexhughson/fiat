@@ -57,6 +57,7 @@ export const lowerResponse: Stage = stagePipeline(lowerResponseStages);
 export const lowerStreamResponseStages: Stage[] = [
     dropStreamReasoning,
     dropAnthropicTextMeta,
+    dropStreamLifecycleOps,
     lowerStopReasons,
     lowerUsageCounts,
     collectStreamModelContent,
@@ -65,6 +66,29 @@ export const lowerStreamResponseStages: Stage[] = [
 export const lowerStreamResponse: Stage = stagePipeline(
     lowerStreamResponseStages,
 );
+
+// Gemini streamGenerateContent sends only GenerateContentResponse chunks and
+// has no separate response-start, text-block-start, or content-block-stop
+// events.
+export function dropStreamLifecycleOps(
+    program: Program,
+    target?: Target,
+): Program {
+    return program.filter((op) => {
+        if (
+            op.op !== "response.start" &&
+            op.op !== "response.text_start" &&
+            op.op !== "response.block_stop"
+        ) {
+            return true;
+        }
+        lintOrWarn(
+            target?.strict,
+            `gemini stream lower dropped ${op.op} because Gemini stream chunks have no corresponding lifecycle event`,
+        );
+        return false;
+    });
+}
 
 // Writes a reasoning op in the shape raiseContents produces for a
 // `thought: true` part: assistant llm.text followed by a gemini.part_meta.

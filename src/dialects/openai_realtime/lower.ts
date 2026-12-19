@@ -5,10 +5,10 @@
 // residuals raise left behind. Extend by appending to the stage arrays.
 
 import { opData, type Op, type OpOf, type Program } from "../../core/ops.js";
-import { LintError } from "../../core/lint.js";
+import { LintError, lintOrWarn } from "../../core/lint.js";
 import { dropReasoning } from "../../core/reasoning.js";
 import * as usage from "../../core/usage.js";
-import { stagePipeline, type Stage } from "../../core/rewrite.js";
+import { stagePipeline, type Stage, type Target } from "../../core/rewrite.js";
 import { lowerStopReason } from "./raise.js";
 import type {
     WireConversationItemCreateEvent,
@@ -40,6 +40,8 @@ export const lowerResponse: Stage = stagePipeline(lowerResponseStages);
 
 export const lowerStreamResponseStages: Stage[] = [
     dropReasoning,
+    dropStreamModel,
+    dropStreamBlockStops,
     lowerStopReasons,
     lowerUsageCounts,
 ];
@@ -47,6 +49,36 @@ export const lowerStreamResponseStages: Stage[] = [
 export const lowerStreamResponse: Stage = stagePipeline(
     lowerStreamResponseStages,
 );
+
+// OpenAI Realtime's RealtimeResponse reference lists no model field on
+// response.created or response.done; the model lives on the session config.
+export function dropStreamModel(program: Program, target?: Target): Program {
+    return program.filter((op) => {
+        if (op.op !== "llm.model") return true;
+        lintOrWarn(
+            target?.strict,
+            "openai_realtime stream lower dropped llm.model because RealtimeResponse lists no model field",
+        );
+        return false;
+    });
+}
+
+// OpenAI Realtime marks a completed block with response.content_part.done or
+// response.output_item.done, both of which require the completed part or item
+// payload that response.block_stop does not carry.
+export function dropStreamBlockStops(
+    program: Program,
+    target?: Target,
+): Program {
+    return program.filter((op) => {
+        if (op.op !== "response.block_stop") return true;
+        lintOrWarn(
+            target?.strict,
+            "openai_realtime stream lower dropped response.block_stop because response.content_part.done and response.output_item.done require the completed part or item",
+        );
+        return false;
+    });
+}
 
 // One chunk of another provider's stream can hold a delta and a stop reason:
 // Gemini's API sends text and finishReason "STOP" together. A Realtime stream

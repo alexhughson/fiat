@@ -313,6 +313,9 @@ export function streamResponseToWire(program: Program): unknown {
             case "llm.model":
                 body.model = op.model;
                 break;
+            case "response.id":
+                body.responseId = (op as OpOf<"response.id">).id;
+                break;
             case "gemini.content":
                 if (content)
                     throw new Error(
@@ -362,7 +365,12 @@ export function streamResponseToWire(program: Program): unknown {
         );
     }
     if (usage) body.usageMetadata = usage;
-    if (!body.candidates && !body.usageMetadata && !body.model) {
+    if (
+        !body.candidates &&
+        !body.usageMetadata &&
+        !body.model &&
+        !body.responseId
+    ) {
         throw new Error("gemini stream response toWire: empty stream chunk");
     }
     return body;

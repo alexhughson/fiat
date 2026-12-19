@@ -12,6 +12,7 @@ import * as reasoning from "../../core/reasoning.js";
 import * as usage from "../../core/usage.js";
 import { stagePipeline, type Stage } from "../../core/rewrite.js";
 import {
+    asArray,
     asBoolean,
     asNumber,
     asRecord,
@@ -279,13 +280,18 @@ export function raiseStreamEvents(program: Program): Program {
 
 function raiseStreamEvent(event: WireAnthropicStreamEvent): Op[] {
     switch (event.type) {
+        case "message_start":
+            return raiseMessageStart(event);
         case "content_block_delta":
             return [raiseContentBlockDelta(event)];
         case "content_block_start":
             return [raiseContentBlockStart(event)];
+        case "content_block_stop":
+            return [raiseContentBlockStop(event)];
         case "message_delta":
             return raiseMessageDelta(event);
         case "message_stop":
+        case "ping":
             return [
                 {
                     op: "anthropic_messages.stream_event",
@@ -298,6 +304,90 @@ function raiseStreamEvent(event: WireAnthropicStreamEvent): Op[] {
                 `anthropic_messages stream event ${JSON.stringify(event.type)} is unsupported`,
             );
     }
+}
+
+function raiseMessageStart(event: WireAnthropicStreamEvent): Op[] {
+    if (!hasOnlyKeys(event, ["type", "message"])) {
+        throw new LintError(
+            "anthropic_messages message_start has unsupported top-level fields",
+        );
+    }
+    const message = asRecord(
+        event.message,
+        "anthropic_messages message_start.message",
+    );
+    if (message.type != null && message.type !== "message") {
+        throw new LintError(
+            `anthropic_messages message_start message.type ${JSON.stringify(message.type)} is unsupported`,
+        );
+    }
+    if (message.role != null && message.role !== "assistant") {
+        throw new LintError(
+            `anthropic_messages message_start message.role ${JSON.stringify(message.role)} is unsupported`,
+        );
+    }
+    if (message.content != null) {
+        const content = asArray(
+            message.content,
+            "message_start.message.content",
+        );
+        if (content.length > 0) {
+            throw new LintError(
+                "anthropic_messages message_start message.content must be empty; streamed blocks arrive as content_block_* events",
+            );
+        }
+    }
+    if (message.stop_reason != null) {
+        throw new LintError(
+            "anthropic_messages message_start message.stop_reason must be null",
+        );
+    }
+    const out: Op[] = [
+        { op: "response.start" },
+        {
+            op: "response.id",
+            id: asString(message.id, "message_start.message.id"),
+        },
+        {
+            op: "llm.model",
+            model: asString(message.model, "message_start.message.model"),
+        },
+    ];
+    if (message.usage != null) {
+        out.push(
+            ...raiseUsage([
+                {
+                    op: "anthropic_messages.usage",
+                    usage: asRecord(
+                        message.usage,
+                        "message_start.message.usage",
+                    ),
+                    appliesTo: "response",
+                },
+            ]),
+        );
+    }
+    for (const [key, value] of Object.entries(message)) {
+        if (
+            key === "id" ||
+            key === "type" ||
+            key === "role" ||
+            key === "model" ||
+            key === "content" ||
+            key === "stop_reason" ||
+            key === "usage"
+        ) {
+            continue;
+        }
+        if (key === "stop_sequence" && value === null) continue;
+        out.push({
+            op: "anthropic_messages.body_field",
+            key,
+            value,
+            appliesTo: "response",
+        });
+    }
+    return out;
 }
 
 function raiseContentBlockDelta(event: WireAnthropicStreamEvent): Op {
@@ -333,6 +423,26 @@ function raiseContentBlockStart(event: WireAnthropicStreamEvent): Op {
         event.content_block,
         "anthropic_messages content_block_start.content_block",
     ) as WireBlock;
+    if (block.type === "text") {
+        if (!hasOnlyKeys(block, ["type", "text"])) {
+            throw new LintError(
+                "anthropic_messages content_block_start text has unsupported fields",
+            );
+        }
+        const text = asString(
+            block.text,
+            "content_block_start.content_block.text",
+        );
+        if (text !== "") {
+            throw new LintError(
+                "anthropic_messages content_block_start text must be empty; streamed text arrives as text_delta fragments",
+            );
+        }
+        return {
+            op: "response.text_start",
+            index: streamIndex(event),
+        };
+    }
     if (block.type !== "tool_use") {
         throw new LintError(
             `anthropic_messages content_block_start ${JSON.stringify(block.type)} is unsupported`,
@@ -357,32 +467,56 @@ function raiseContentBlockStart(event: WireAnthropicStreamEvent): Op {
     };
 }
 
+function raiseContentBlockStop(event: WireAnthropicStreamEvent): Op {
+    if (!hasOnlyKeys(event, ["type", "index"])) {
+        throw new LintError(
+            "anthropic_messages content_block_stop has unsupported fields",
+        );
+    }
+    return {
+        op: "response.block_stop",
+        index: streamIndex(event),
+    };
+}
+
 function raiseMessageDelta(event: WireAnthropicStreamEvent): Op[] {
     const delta = asRecord(
         event.delta,
         "anthropic_messages message_delta.delta",
     );
     const out: Op[] = [];
-    if (delta.stop_reason != null) {
+    let hasStopOrUsage = false;
+    for (const [key, value] of Object.entries(delta)) {
+        if (key === "stop_reason" && value != null) {
+            hasStopOrUsage = true;
+            out.push({
+                op: "response.stop",
+                reason: raiseStopReason(
+                    asString(value, "message_delta.delta.stop_reason"),
+                ),
+            });
+            continue;
+        }
         out.push({
-            op: "response.stop",
-            reason: raiseStopReason(
-                asString(delta.stop_reason, "message_delta.delta.stop_reason"),
-            ),
+            op: "anthropic_messages.body_field",
+            key,
+            value,
+            appliesTo: "response",
         });
     }
     if (event.usage != null) {
+        hasStopOrUsage = true;
         out.push(
             ...raiseUsage([
                 {
                     op: "anthropic_messages.usage",
-                    usage: event.usage,
+                    usage: asRecord(event.usage, "message_delta.usage"),
                     appliesTo: "response",
                 },
             ]),
         );
     }
-    if (out.length === 0) {
+    if (!hasStopOrUsage) {
         throw new LintError(
             "anthropic_messages message_delta has no supported stop_reason or usage",
         );

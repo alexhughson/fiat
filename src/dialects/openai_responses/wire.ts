@@ -470,13 +470,31 @@ export function streamResponseFromWire(wire: unknown): Program {
 export function streamResponseToWire(program: Program): unknown {
     let text = "";
     const toolDeltas: OpOf<"response.tool_call_delta">[] = [];
+    const textStarts: OpOf<"response.text_start">[] = [];
     let finishReason: string | undefined;
     let usage: Record<string, unknown> | undefined;
+    let responseId: string | undefined;
+    let model: string | undefined;
     const event: Record<string, unknown> = {};
+    let sawResponseStart = false;
     let sawTextDelta = false;
 
     for (const op of program) {
         switch (op.op) {
+            case "response.start":
+                sawResponseStart = true;
+                event.type ??= "response.created";
+                break;
+            case "response.id":
+                responseId = (op as OpOf<"response.id">).id;
+                break;
+            case "llm.model":
+                model = (op as OpOf<"llm.model">).model;
+                break;
+            case "response.text_start":
+                textStarts.push(op as OpOf<"response.text_start">);
+                event.type ??= "response.content_part.added";
+                break;
             case "response.text_delta":
                 sawTextDelta = true;
                 text += (op as OpOf<"response.text_delta">).content;
@@ -514,6 +532,56 @@ export function streamResponseToWire(program: Program): unknown {
         sawTextDelta || toolDeltas.length > 0,
         finishReason,
     );
+
+    if (sawResponseStart) {
+        if (
+            sawTextDelta ||
+            toolDeltas.length > 0 ||
+            textStarts.length > 0 ||
+            finishReason != null
+        ) {
+            throw new LintError(
+                "openai_responses stream response toWire: response.start cannot be combined with content or stop ops in one event",
+            );
+        }
+        const response = asRecord(
+            event.response ?? {},
+            "stream event.response",
+        );
+        if (responseId != null) response.id = responseId;
+        response.object ??= "response";
+        response.status ??= "in_progress";
+        if (model != null) response.model = model;
+        response.output ??= [];
+        if (usage) response.usage = usage;
+        event.type = "response.created";
+        event.response = response;
+        return event;
+    }
+
+    if (textStarts.length > 0) {
+        if (sawTextDelta || toolDeltas.length > 0 || finishReason != null) {
+            throw new LintError(
+                "openai_responses stream response toWire: response.text_start cannot be combined with delta or stop ops in one event",
+            );
+        }
+        if (textStarts.length > 1) {
+            throw new LintError(
+                "openai_responses stream response toWire: expected at most one response.text_start op",
+            );
+        }
+        const start = textStarts[0]!;
+        event.type ??= "response.content_part.added";
+        event.item_id ??= `msg_${crypto.randomUUID().replaceAll("-", "")}`;
+        event.output_index ??= start.index ?? 0;
+        event.content_index ??= 0;
+        event.part ??= {
+            type: "output_text",
+            text: "",
+            annotations: [],
+        };
+        return event;
+    }
 
     if (sawTextDelta) {
         event.type ??= "response.output_text.delta";
@@ -555,11 +623,13 @@ export function streamResponseToWire(program: Program): unknown {
     }
 
     event.type ??= terminalEventType(finishReason);
-    if (usage || finishReason != null) {
+    if (usage || finishReason != null || responseId != null || model != null) {
         const response = asRecord(
             event.response ?? {},
             "stream event.response",
         );
+        if (responseId != null) response.id = responseId;
+        if (model != null) response.model = model;
         response.status ??=
             finishReason === "max_tokens" || finishReason === "content_filter"
                 ? "incomplete"

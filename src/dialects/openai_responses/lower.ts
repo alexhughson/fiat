@@ -6,7 +6,7 @@
 
 import type { Op, OpOf, Program } from "../../core/ops.js";
 import { opData } from "../../core/ops.js";
-import { LintError } from "../../core/lint.js";
+import { LintError, lintOrWarn } from "../../core/lint.js";
 import {
     assertDocumentSource,
     dataUrlFromBase64,
@@ -49,6 +49,7 @@ export const lowerResponse: Stage = stagePipeline(lowerResponseStages);
 
 export const lowerStreamResponseStages: Stage[] = [
     lowerReasoning,
+    dropStreamBlockStops,
     lowerStopReasons,
     lowerUsageCounts,
 ];
@@ -56,6 +57,23 @@ export const lowerStreamResponseStages: Stage[] = [
 export const lowerStreamResponse: Stage = stagePipeline(
     lowerStreamResponseStages,
 );
+
+// OpenAI Responses marks a completed block with response.content_part.done or
+// response.output_item.done, both of which require the completed part or item
+// payload that response.block_stop does not carry.
+export function dropStreamBlockStops(
+    program: Program,
+    target?: Target,
+): Program {
+    return program.filter((op) => {
+        if (op.op !== "response.block_stop") return true;
+        lintOrWarn(
+            target?.strict,
+            "openai_responses stream lower dropped response.block_stop because response.content_part.done and response.output_item.done require the completed part or item",
+        );
+        return false;
+    });
+}
 
 // One chunk of another provider's stream can hold a delta and a stop reason:
 // Gemini's API sends text and finishReason "STOP" together. A Responses stream

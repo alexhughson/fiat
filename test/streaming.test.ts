@@ -932,3 +932,365 @@ describe("a stream chunk that holds a delta and a stop reason", () => {
         ).toEqual(realtimeDoneEvent);
     });
 });
+
+describe("Anthropic stream lifecycle events across dialects", () => {
+    const anthropicTextStream = [
+        {
+            type: "message_start",
+            message: {
+                id: "msg_01",
+                type: "message",
+                role: "assistant",
+                model: "claude-opus-5",
+                content: [],
+                stop_reason: null,
+                stop_sequence: null,
+                usage: {
+                    input_tokens: 12,
+                    cache_creation_input_tokens: 0,
+                    cache_read_input_tokens: 0,
+                    output_tokens: 1,
+                },
+            },
+        },
+        {
+            type: "content_block_start",
+            index: 0,
+            content_block: { type: "text", text: "" },
+        },
+        { type: "ping" },
+        {
+            type: "content_block_delta",
+            index: 0,
+            delta: { type: "text_delta", text: "Hel" },
+        },
+        {
+            type: "content_block_delta",
+            index: 0,
+            delta: { type: "text_delta", text: "lo" },
+        },
+        { type: "content_block_stop", index: 0 },
+        {
+            type: "message_delta",
+            delta: { stop_reason: "end_turn", stop_sequence: null },
+            usage: {
+                input_tokens: null,
+                cache_creation_input_tokens: null,
+                cache_read_input_tokens: null,
+                output_tokens: 5,
+            },
+        },
+        { type: "message_stop" },
+    ];
+
+    test("whole raised stream lowers back to the exact Anthropic event sequence", () => {
+        const raisedStream = anthropicTextStream.flatMap((event) =>
+            AnthropicTranslator.fromStreamResponse(event),
+        );
+        expect(AnthropicTranslator.toStreamResponses(raisedStream)).toEqual(
+            anthropicTextStream,
+        );
+    });
+
+    test("whole Anthropic text stream lowers into OpenAI Responses stream events", () => {
+        const out = anthropicTextStream.flatMap((event) =>
+            OpenAIResponsesTranslator.toStreamResponses(
+                AnthropicTranslator.fromStreamResponse(event),
+            ),
+        );
+
+        expect(out).toEqual([
+            {
+                type: "response.created",
+                response: {
+                    id: "msg_01",
+                    object: "response",
+                    status: "in_progress",
+                    model: "claude-opus-5",
+                    output: [],
+                    usage: {
+                        input_tokens: 12,
+                        input_tokens_details: {
+                            cached_tokens: 0,
+                            cache_write_tokens: 0,
+                        },
+                        output_tokens: 1,
+                        output_tokens_details: { reasoning_tokens: 0 },
+                        total_tokens: 13,
+                    },
+                },
+            },
+            {
+                type: "response.content_part.added",
+                item_id: expect.stringMatching(/^msg_/),
+                output_index: 0,
+                content_index: 0,
+                part: { type: "output_text", text: "", annotations: [] },
+            },
+            {
+                type: "response.output_text.delta",
+                item_id: expect.stringMatching(/^msg_/),
+                output_index: 0,
+                content_index: 0,
+                delta: "Hel",
+            },
+            {
+                type: "response.output_text.delta",
+                item_id: expect.stringMatching(/^msg_/),
+                output_index: 0,
+                content_index: 0,
+                delta: "lo",
+            },
+            {
+                type: "response.completed",
+                response: {
+                    status: "completed",
+                    usage: {
+                        input_tokens: 0,
+                        input_tokens_details: {
+                            cached_tokens: 0,
+                            cache_write_tokens: 0,
+                        },
+                        output_tokens: 5,
+                        output_tokens_details: { reasoning_tokens: 0 },
+                        total_tokens: 5,
+                    },
+                },
+            },
+        ]);
+    });
+
+    test("whole Anthropic text stream lowers into OpenAI Realtime stream events without a model field", () => {
+        const out = anthropicTextStream.flatMap((event) =>
+            OpenAIRealtimeTranslator.toStreamResponses(
+                AnthropicTranslator.fromStreamResponse(event),
+            ),
+        );
+
+        expect(out).toEqual([
+            {
+                type: "response.created",
+                response: {
+                    object: "realtime.response",
+                    id: "msg_01",
+                    status: "in_progress",
+                    status_details: null,
+                    output: [],
+                    usage: {
+                        input_tokens: 12,
+                        input_token_details: { cached_tokens: 0 },
+                        output_tokens: 1,
+                        total_tokens: 13,
+                    },
+                },
+            },
+            {
+                type: "response.content_part.added",
+                output_index: 0,
+                content_index: 0,
+                part: { type: "text", text: "" },
+            },
+            { type: "response.output_text.delta", delta: "Hel" },
+            { type: "response.output_text.delta", delta: "lo" },
+            {
+                type: "response.done",
+                response: {
+                    status: "completed",
+                    status_details: null,
+                    usage: { output_tokens: 5 },
+                },
+            },
+        ]);
+    });
+
+    test("whole Anthropic text stream lowers into OpenAI Chat Completions chunks", () => {
+        const out = anthropicTextStream.flatMap((event) =>
+            OpenAIChatTranslator.toStreamResponses(
+                AnthropicTranslator.fromStreamResponse(event),
+            ),
+        ) as Record<string, unknown>[];
+
+        expect(out).toHaveLength(4);
+        expect(out[0]).toMatchObject({
+            id: "msg_01",
+            object: "chat.completion.chunk",
+            model: "claude-opus-5",
+            choices: [],
+            usage: {
+                prompt_tokens: 12,
+                prompt_tokens_details: {
+                    cached_tokens: 0,
+                    cache_write_tokens: 0,
+                },
+                completion_tokens: 1,
+                total_tokens: 13,
+            },
+        });
+        expect(out[1]).toMatchObject({
+            choices: [
+                {
+                    index: 0,
+                    delta: { role: "assistant", content: "Hel" },
+                    finish_reason: null,
+                },
+            ],
+        });
+        expect(out[2]).toMatchObject({
+            choices: [
+                {
+                    index: 0,
+                    delta: { role: "assistant", content: "lo" },
+                    finish_reason: null,
+                },
+            ],
+        });
+        expect(out[3]).toMatchObject({
+            choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+            usage: { completion_tokens: 5 },
+        });
+    });
+
+    test("Anthropic lifecycle events lower into Gemini stream chunks", () => {
+        const nonTerminalEvents = anthropicTextStream.filter(
+            (event) => event.type !== "message_delta",
+        );
+        const out = nonTerminalEvents.flatMap((event) =>
+            GeminiTranslator.toStreamResponses(
+                AnthropicTranslator.fromStreamResponse(event),
+            ),
+        );
+
+        expect(out).toEqual([
+            {
+                responseId: "msg_01",
+                model: "claude-opus-5",
+                usageMetadata: {
+                    promptTokenCount: 12,
+                    cachedContentTokenCount: 0,
+                    candidatesTokenCount: 1,
+                    totalTokenCount: 13,
+                },
+            },
+            {
+                candidates: [
+                    { content: { role: "model", parts: [{ text: "Hel" }] } },
+                ],
+            },
+            {
+                candidates: [
+                    { content: { role: "model", parts: [{ text: "lo" }] } },
+                ],
+            },
+        ]);
+    });
+
+    test("message_start preserves Anthropic-only message and usage residuals on round-trip", () => {
+        const event = {
+            type: "message_start",
+            message: {
+                id: "msg_02",
+                type: "message",
+                role: "assistant",
+                model: "claude-opus-5",
+                content: [],
+                stop_reason: null,
+                stop_sequence: null,
+                container: {
+                    id: "cntr_1",
+                    expires_at: "2026-12-20T00:00:00Z",
+                },
+                usage: {
+                    input_tokens: 12,
+                    cache_creation_input_tokens: 4,
+                    cache_read_input_tokens: 0,
+                    output_tokens: 1,
+                    service_tier: "standard",
+                },
+            },
+        };
+
+        const raised = AnthropicTranslator.fromStreamResponse(event);
+        expect(AnthropicTranslator.toStreamResponse(raised)).toEqual(event);
+    });
+
+    test("malformed Anthropic lifecycle events and missing required lowering fields throw", () => {
+        expect(() =>
+            AnthropicTranslator.fromStreamResponse({
+                type: "message_start",
+                message: {
+                    id: "msg_01",
+                    type: "message",
+                    role: "assistant",
+                    model: "claude-opus-5",
+                    content: [{ type: "text", text: "unexpected" }],
+                    stop_reason: null,
+                    stop_sequence: null,
+                },
+            }),
+        ).toThrow(LintError);
+
+        expect(() =>
+            AnthropicTranslator.fromStreamResponse({
+                type: "content_block_start",
+                index: 0,
+                content_block: { type: "text", text: "not empty" },
+            }),
+        ).toThrow(LintError);
+
+        expect(() =>
+            AnthropicTranslator.fromStreamResponse({
+                type: "content_block_start",
+                index: 0,
+                content_block: { type: "thinking", thinking: "" },
+            }),
+        ).toThrow(LintError);
+
+        expect(() =>
+            AnthropicTranslator.toStreamResponse([{ op: "response.start" }]),
+        ).toThrow("response.start requires llm.model");
+
+        expect(() =>
+            AnthropicTranslator.toStreamResponse([
+                { op: "response.text_start" },
+            ]),
+        ).toThrow("response.text_start requires numeric index");
+
+        expect(() =>
+            AnthropicTranslator.toStreamResponse([
+                { op: "response.block_stop" },
+            ]),
+        ).toThrow("response.block_stop requires numeric index");
+    });
+
+    test("strict mode rejects dropped stream lifecycle ops and Realtime stream model", () => {
+        expect(() =>
+            OpenAIResponsesTranslator.toStreamResponses(
+                [{ op: "response.block_stop", index: 0 }],
+                { strict: true },
+            ),
+        ).toThrow(LintError);
+
+        expect(() =>
+            OpenAIRealtimeTranslator.toStreamResponses(
+                [
+                    { op: "response.start" },
+                    { op: "llm.model", model: "claude-opus-5" },
+                ],
+                { strict: true },
+            ),
+        ).toThrow(LintError);
+
+        expect(() =>
+            OpenAIChatTranslator.toStreamResponses(
+                [{ op: "response.text_start", index: 0 }],
+                { strict: true },
+            ),
+        ).toThrow(LintError);
+
+        expect(() =>
+            GeminiTranslator.toStreamResponses([{ op: "response.start" }], {
+                strict: true,
+            }),
+        ).toThrow(LintError);
+    });
+});

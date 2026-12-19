@@ -1607,7 +1607,7 @@ describe("anthropic_messages response streams", () => {
 
     test("unsupported stream events throw", () => {
         expect(() =>
-            AnthropicTranslator.fromStreamResponse({ type: "ping" }),
+            AnthropicTranslator.fromStreamResponse({ type: "unknown_event" }),
         ).toThrow(LintError);
     });
 });
