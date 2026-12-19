@@ -14,7 +14,12 @@ const events = [
             content: [],
             stop_reason: null,
             stop_sequence: null,
-            usage: { input_tokens: 12, output_tokens: 1 },
+            usage: {
+                input_tokens: 12,
+                cache_creation_input_tokens: 0,
+                cache_read_input_tokens: 0,
+                output_tokens: 1,
+            },
         },
     },
     {
@@ -37,7 +42,12 @@ const events = [
     {
         type: "message_delta",
         delta: { stop_reason: "end_turn", stop_sequence: null },
-        usage: { output_tokens: 5 },
+        usage: {
+            input_tokens: null,
+            cache_creation_input_tokens: null,
+            cache_read_input_tokens: null,
+            output_tokens: 5,
+        },
     },
     { type: "message_stop" },
 ];
