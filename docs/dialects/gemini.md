@@ -202,8 +202,8 @@ omits the synthetic id again.
 - Portable `llm.thinking` lowers to Gemini 3 `thinkingLevel` or Gemini 2.5
   `thinkingBudget`.
 - Gemini 3 Flash maps `minimal=MINIMAL`, `low=LOW`, `medium=MEDIUM`,
-  `high=HIGH`. Gemini 3 Pro maps `low=LOW`, `medium/high=HIGH`, and clamps
-  `minimal` to `LOW` by default with a warning (strict mode throws).
+  `high=HIGH`. Gemini 3 Pro maps `low=LOW`, `medium/high=HIGH`, and drops
+  `minimal` with a warning by default (strict mode throws).
 - Gemini 3 cannot disable thinking (`none`); default lowering drops
   `llm.thinking` with a warning, strict mode throws.
 - Gemini 3 does not accept `xhigh` or `max`; default lowering clamps to

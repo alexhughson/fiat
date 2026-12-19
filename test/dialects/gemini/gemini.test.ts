@@ -991,7 +991,7 @@ describe("gemini requests", () => {
         ).toThrow('thinkingLevel does not support llm.thinking effort "max"');
     });
 
-    test("llm.thinking effort minimal lowers to MINIMAL on Gemini 3 Flash, clamps to LOW on Gemini 3 Pro, and sets budget 512 on Gemini 2.5", () => {
+    test("llm.thinking effort minimal lowers to MINIMAL on Gemini 3 Flash, drops on Gemini 3 Pro, and sets budget 512 on Gemini 2.5", () => {
         expect(
             GeminiTranslator.toBody(
                 [
@@ -1017,9 +1017,6 @@ describe("gemini requests", () => {
             ]),
         ).toEqual({
             model: "models/gemini-3-pro-preview",
-            generationConfig: {
-                thinkingConfig: { thinkingLevel: "LOW" },
-            },
             contents: [{ role: "user", parts: [{ text: "hi" }] }],
         });
 

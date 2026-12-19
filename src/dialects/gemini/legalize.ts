@@ -69,9 +69,9 @@ function thinkingConfigForModel(
         if (effort === "minimal") {
             lintOrWarn(
                 strict,
-                `${model}: generationConfig.thinkingConfig.thinkingLevel does not support llm.thinking effort "minimal", clamped to "LOW"`,
+                `${model}: generationConfig.thinkingConfig.thinkingLevel does not support llm.thinking effort "minimal"`,
             );
-            return { thinkingLevel: "LOW" };
+            return undefined;
         }
         lintOrWarn(
             strict,

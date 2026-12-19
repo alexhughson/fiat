@@ -49,8 +49,8 @@ field.
       default and can be disabled (`claude-sonnet-5`, `claude-opus-5`,
       `claude-haiku-5-5`), and drops `llm.thinking` with a warning on always-on
       models (throwing in strict mode).
-    - `minimal` clamps to `low` (`budget_tokens: 1024` for manual thinking) by
-      default with a warning, and throws in strict mode.
+    - `minimal` drops `llm.thinking` with a warning by default and throws in
+      strict mode.
 - Clamp unsupported thinking efforts by default; throw in strict mode.
 - Media model validation is hard failure even in lenient mode. It never drops
   media.

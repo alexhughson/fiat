@@ -374,10 +374,20 @@ describe("openai_responses requests", () => {
         });
     });
 
-    test("reasoning effort none omits summary and encrypted-content include, and minimal keeps them", () => {
-        const noneBody = {
+    test("reasoning efforts none and minimal raise to llm.thinking and lower with summary and include", () => {
+        const noneProgram = OpenAIResponsesTranslator.fromBody({
             model: "gpt-5.1",
             reasoning: { effort: "none" },
+            input: "hi",
+        });
+        expect(noneProgram).toContainEqual({
+            op: "llm.thinking",
+            effort: "none",
+        });
+        expect(OpenAIResponsesTranslator.toBody(noneProgram)).toEqual({
+            model: "gpt-5.1",
+            reasoning: { effort: "none", summary: "auto" },
+            include: ["reasoning.encrypted_content"],
             input: [
                 {
                     type: "message",
@@ -385,12 +395,7 @@ describe("openai_responses requests", () => {
                     content: [{ type: "input_text", text: "hi" }],
                 },
             ],
-        };
-        expect(
-            OpenAIResponsesTranslator.toBody(
-                OpenAIResponsesTranslator.fromBody(noneBody),
-            ),
-        ).toEqual(noneBody);
+        });
 
         const minimalProgram = OpenAIResponsesTranslator.fromBody({
             model: "gpt-5",

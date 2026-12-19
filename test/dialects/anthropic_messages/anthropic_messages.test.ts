@@ -1041,19 +1041,19 @@ describe("anthropic_messages requests", () => {
         ).toThrow("thinking cannot be disabled");
     });
 
-    test("llm.thinking effort minimal clamps to low or minimum budget_tokens unless strict mode is requested", () => {
+    test("llm.thinking effort minimal drops thinking on adaptive and manual models unless strict mode is requested", () => {
         expect(
             AnthropicTranslator.toBody([
                 { op: "llm.model", model: "claude-opus-4-6" },
+                { op: "llm.temperature", value: 0.2 },
                 { op: "llm.max_output_tokens", value: 2048 },
                 { op: "llm.thinking", effort: "minimal" },
                 { op: "llm.text", role: "user", content: "hi" },
             ]),
         ).toEqual({
             model: "claude-opus-4-6",
+            temperature: 0.2,
             max_tokens: 2048,
-            thinking: { type: "adaptive", display: "summarized" },
-            output_config: { effort: "low" },
             messages: [
                 { role: "user", content: [{ type: "text", text: "hi" }] },
             ],
@@ -1069,7 +1069,7 @@ describe("anthropic_messages requests", () => {
                 ],
                 { strict: true },
             ),
-        ).toThrow('output_config.effort "minimal" is not supported');
+        ).toThrow('does not support llm.thinking effort "minimal"');
 
         expect(
             AnthropicTranslator.toBody([
@@ -1081,11 +1081,6 @@ describe("anthropic_messages requests", () => {
         ).toEqual({
             model: "claude-sonnet-4-5-20250929",
             max_tokens: 2048,
-            thinking: {
-                type: "enabled",
-                budget_tokens: 1024,
-                display: "summarized",
-            },
             messages: [
                 { role: "user", content: [{ type: "text", text: "hi" }] },
             ],
@@ -1101,7 +1096,7 @@ describe("anthropic_messages requests", () => {
                 ],
                 { strict: true },
             ),
-        ).toThrow('manual thinking does not support effort "minimal"');
+        ).toThrow('does not support llm.thinking effort "minimal"');
     });
 
     test("Anthropic output_config.effort rejects none and minimal on wire raise", () => {

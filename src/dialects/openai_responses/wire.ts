@@ -152,19 +152,13 @@ export function requestToWire(program: Program): unknown {
             case "llm.max_output_tokens":
                 body.max_output_tokens = op.value;
                 break;
-            case "llm.thinking": {
-                const effort = (op as OpOf<"llm.thinking">).effort;
-                if (effort === "none") {
-                    body.reasoning = { effort: "none" };
-                } else {
-                    body.reasoning = {
-                        effort,
-                        summary: "auto",
-                    };
-                    body.include = [REASONING_ENCRYPTED_CONTENT];
-                }
+            case "llm.thinking":
+                body.reasoning = {
+                    effort: (op as OpOf<"llm.thinking">).effort,
+                    summary: "auto",
+                };
+                body.include = [REASONING_ENCRYPTED_CONTENT];
                 break;
-            }
             case "llm.text": {
                 const text = op as OpOf<"llm.text">;
                 if (text.role === "system") instructions.push(text.content);
