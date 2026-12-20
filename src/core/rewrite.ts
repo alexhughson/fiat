@@ -1,26 +1,11 @@
 import type { Program } from "./ops.js";
 
-export interface Host {
-    name: string;
-    api?: string;
-    apiVersion?: string;
-    region?: string;
-}
-
 // Where a program is headed. Target-scoped stages use this for dialect, kind,
-// host, and whether to clean up or lint unsupported controls.
+// and whether to clean up or lint unsupported controls.
 export interface Target {
     dialect: string;
     kind: "request" | "response" | "response_stream";
-    host?: Host;
     strict?: boolean;
-}
-
-export interface Rule {
-    name: string;
-    phase: "core" | "lowered";
-    kinds: Target["kind"][];
-    run: (program: Program, target: Target) => Program;
 }
 
 // raise and lower are pipelines of stages, not monolithic switches. A stage

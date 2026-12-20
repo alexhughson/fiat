@@ -7,13 +7,12 @@ import {
 } from "./ops.js";
 import { LintError } from "./lint.js";
 import type { Codec, Dialect } from "./registry.js";
-import type { Host, Rule, Stage, Target } from "./rewrite.js";
+import type { Stage, Target } from "./rewrite.js";
 
 export type Kind = "request" | "response";
 
 export interface DialectTranslatorRef {
     dialect: Dialect;
-    rules?: readonly Rule[];
 }
 
 export type DialectRef = Dialect | DialectTranslatorRef;
@@ -26,7 +25,6 @@ export interface RaiseOptions {
 export interface LowerOptions {
     beforeLower?: Stage;
     afterLower?: Stage;
-    host?: Host;
     strict?: boolean;
 }
 
@@ -48,10 +46,9 @@ export function raiseFromWire(
 }
 
 // core -> wire: drop meta.* ops, drop response ops from a request or request
-// ops from a response, run beforeLower and core rules, lower into the target
-// dialect, run afterLower and lowered rules, drop foreign residuals, serialize.
-// toWire is the final strictness gate: it throws on any target op it has no
-// serialization for.
+// ops from a response, lower into the target dialect, legalize, drop foreign
+// residuals, serialize. toWire is the final strictness gate: it throws on any
+// target op it has no serialization for.
 export function lowerToWire(
     kind: Kind,
     dialectRef: DialectRef,
@@ -59,16 +56,20 @@ export function lowerToWire(
     opts: LowerOptions = {},
 ): unknown {
     const dialect = dialectFor(dialectRef);
-    const rules = rulesFor(dialectRef);
     const codec = dialect[kind];
     let low = dropMetaOps(program);
     low = kind === "request" ? dropResponseOps(low) : dropRequestOps(low);
     low = runHookStages(low, opts.beforeLower);
-    const target = targetFor(dialect.name, kind, opts);
-    low = runRules(low, rules, "core", target);
+    const target: Target = {
+        dialect: dialect.name,
+        kind,
+        ...(opts.strict !== undefined ? { strict: opts.strict } : {}),
+    };
     low = codec.lower(low, target);
     low = runHookStages(low, opts.afterLower);
-    low = runRules(low, rules, "lowered", target);
+    for (const legalize of codec.legalizations ?? []) {
+        low = legalize(low, target);
+    }
     low = dropForeignResiduals(low, dialect.name);
     return codec.toWire(low);
 }
@@ -124,45 +125,22 @@ function lowerStreamResponseProgram(
     opts: LowerOptions,
 ): { codec: Codec; low: Program } {
     const dialect = dialectFor(dialectRef);
-    const rules = rulesFor(dialectRef);
     const codec = streamCodecFor(dialect);
     let low = dropMetaOps(program);
     low = dropRequestOps(low);
     low = runHookStages(low, opts.beforeLower);
-    const target = targetFor(dialect.name, "response_stream", opts);
-    low = runRules(low, rules, "core", target);
-    low = codec.lower(low, target);
-    low = runHookStages(low, opts.afterLower);
-    low = runRules(low, rules, "lowered", target);
-    low = dropForeignResiduals(low, dialect.name);
-    return { codec, low };
-}
-
-function targetFor(
-    dialect: string,
-    kind: Target["kind"],
-    opts: LowerOptions,
-): Target {
-    return {
-        dialect,
-        kind,
-        ...(opts.host !== undefined ? { host: opts.host } : {}),
+    const target: Target = {
+        dialect: dialect.name,
+        kind: "response_stream",
         ...(opts.strict !== undefined ? { strict: opts.strict } : {}),
     };
-}
-
-function runRules(
-    program: Program,
-    rules: readonly Rule[],
-    phase: Rule["phase"],
-    target: Target,
-): Program {
-    let current = program;
-    for (const rule of rules) {
-        if (rule.phase !== phase || !rule.kinds.includes(target.kind)) continue;
-        current = rule.run(current, target);
+    low = codec.lower(low, target);
+    low = runHookStages(low, opts.afterLower);
+    for (const legalize of codec.legalizations ?? []) {
+        low = legalize(low, target);
     }
-    return current;
+    low = dropForeignResiduals(low, dialect.name);
+    return { codec, low };
 }
 
 function runHookStages(program: Program, stage: Stage | undefined): Program {
@@ -239,11 +217,4 @@ function streamCodecFor(dialectRef: DialectRef): Codec {
 function dialectFor(dialectRef: DialectRef): Dialect {
     if ("request" in dialectRef && "response" in dialectRef) return dialectRef;
     return dialectRef.dialect;
-}
-
-function rulesFor(dialectRef: DialectRef): readonly Rule[] {
-    if ("rules" in dialectRef && dialectRef.rules !== undefined) {
-        return dialectRef.rules;
-    }
-    return dialectFor(dialectRef).rules ?? [];
 }

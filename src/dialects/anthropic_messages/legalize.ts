@@ -4,7 +4,7 @@
 import { LintError, lintOrWarn } from "../../core/lint.js";
 import { opData, type Op, type OpOf, type Program } from "../../core/ops.js";
 import { firstOp } from "../../core/program.js";
-import type { Rule, Target } from "../../core/rewrite.js";
+import type { Target } from "../../core/rewrite.js";
 import { asThinkingEffort } from "../../core/wire.js";
 import type { AnthropicEffort, WireAnthropicMessage } from "./ops.js";
 
@@ -412,35 +412,11 @@ function supportsAnthropicModality(model: string, modality: string): boolean {
     }
 }
 
-export const rules: Rule[] = [
-    {
-        name: "anthropic_messages.default_max_tokens",
-        phase: "lowered",
-        kinds: ["request"],
-        run: defaultMaxTokens,
-    },
-    {
-        name: "anthropic_messages.unsupported_sampling",
-        phase: "lowered",
-        kinds: ["request"],
-        run: legalizeUnsupportedSamplingParams,
-    },
-    {
-        name: "anthropic_messages.thinking",
-        phase: "lowered",
-        kinds: ["request"],
-        run: legalizeThinking,
-    },
-    {
-        name: "anthropic_messages.output_config_effort",
-        phase: "lowered",
-        kinds: ["request"],
-        run: validateOutputConfigEffort,
-    },
-    {
-        name: "anthropic_messages.validate_modalities",
-        phase: "lowered",
-        kinds: ["request"],
-        run: validateModalities,
-    },
-];
+export const legalizations: ((program: Program, target: Target) => Program)[] =
+    [
+        defaultMaxTokens,
+        legalizeUnsupportedSamplingParams,
+        legalizeThinking,
+        validateOutputConfigEffort,
+        validateModalities,
+    ];

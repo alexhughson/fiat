@@ -1,7 +1,7 @@
 import type { Dialect } from "../../core/registry.js";
 import { makeTranslator } from "../../core/translator.js";
 import { DIALECT } from "./ops.js";
-import { rules } from "./legalize.js";
+import { legalizations } from "./legalize.js";
 import { lowerRequest, lowerResponse, lowerStreamResponse } from "./lower.js";
 import { raise, raiseStreamResponse } from "./raise.js";
 import {
@@ -20,6 +20,7 @@ export const GeminiDialect = {
         toWire: requestToWire,
         raise,
         lower: lowerRequest,
+        legalizations,
     },
     response: {
         fromWire: responseFromWire,
@@ -33,7 +34,6 @@ export const GeminiDialect = {
         raise: raiseStreamResponse,
         lower: lowerStreamResponse,
     },
-    rules,
 } satisfies Dialect;
 
 export const GeminiTranslator = makeTranslator(GeminiDialect);

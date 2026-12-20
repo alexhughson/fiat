@@ -1,5 +1,5 @@
 import type { Program } from "./ops.js";
-import type { Rule, Target } from "./rewrite.js";
+import type { Target } from "./rewrite.js";
 
 // One direction of a dialect (requests or responses). The four functions are
 // the four edges of the MLIR-style pipeline:
@@ -18,6 +18,9 @@ export interface Codec {
     toWire(program: Program): unknown;
     raise(program: Program): Program;
     lower(program: Program, target?: Target): Program;
+    // Run on this direction's lower IR after `lower`, before `toWire`. This is
+    // where endpoint/model quirks live for that direction.
+    legalizations?: ((program: Program, target: Target) => Program)[];
     // Set on a stream codec whose toWire serializes exactly one event op per
     // wire event (it throws on a multi-op program). Callers emitting several
     // ops per turn must call toWire once per op instead of once for the batch.
@@ -35,5 +38,4 @@ export interface Dialect {
     request: Codec;
     response: Codec;
     responseStream?: Codec;
-    rules?: readonly Rule[];
 }

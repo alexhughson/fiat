@@ -115,4 +115,15 @@ describe("rule lookup", () => {
         expect("withRules" in OpenAIChatTranslator).toBe(false);
         expect("rules" in OpenAIChatTranslator).toBe(false);
     });
+
+    test("deepseek passes a text-only program through without an image fixer", () => {
+        const rules = lookupRules({ host: { name: "deepseek" } });
+        const textOnly: Program = [
+            { op: "llm.model", model: "deepseek-chat" },
+            { op: "llm.text", role: "user", content: "hello" },
+        ];
+
+        expect(stagePipeline(rules)(textOnly)).toEqual(textOnly);
+        expect(() => stagePipeline(rules)(imageRequest)).toThrow("llm.image");
+    });
 });

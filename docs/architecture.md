@@ -9,9 +9,8 @@ source wire
   -> source raise
   -> core program
   -> caller transforms
-  -> target core rules
   -> target lower
-  -> target lowered rules
+  -> target legalizations
   -> foreign residual cleanup
   -> target toWire
   -> target wire
@@ -66,27 +65,21 @@ Anthropic.
 
 ## Legalizations
 
-Each `Dialect` holds an ordered `rules` list of `Rule` entries. A rule sets
-`name`, `phase` (`"core"` or `"lowered"`), `kinds` (`"request"`, `"response"`,
-`"response_stream"`), and `run(program, target)`.
+Legalizations run after `lower` and `afterLower`, before foreign residual
+cleanup and `toWire`. They read `llm.model` and any other params from the
+program they receive; `Target` holds only the dialect name, kind, and optional
+`strict` flag.
 
-- `core` rules run after `beforeLower` and before `lower`, on the core program.
-- `lowered` rules run after `lower` and `afterLower`, before foreign residual
-  cleanup and `toWire`.
-
-Each phase passes a `Target` with the dialect name, kind, and optional `host`
-(`Host`: `name`, optional `api`, `apiVersion`, `region`) and `strict` values
-from `LowerOptions`. `Target` holds only values that no payload carries; rules
-read `llm.model` and any other params from the program they receive. Built-in
-legalizations are `lowered` rules on their dialect:
+Use them for endpoint conformance:
 
 - insert Anthropic `max_tokens` when absent;
 - remove or reject sampling params for models that do not accept them;
 - map portable thinking effort onto a model-specific wire shape.
 
-`Translator.rules` lists the translator's rules. `Translator.withRules(edit)`
-returns a new `Translator` with the edited rule list and leaves the original
-unchanged.
+For host-specific rewrite rules that run on core programs before `toBody`,
+`lookupRules({ host, fixers })` returns an ordered `Stage[]` from `src/rules/`.
+Run those stages with `stagePipeline` alongside any custom `Stage` functions
+before calling `toBody`.
 
 With `{ strict: true }`, unsupported caller intent should throw instead of
 being cleaned up.

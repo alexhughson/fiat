@@ -9,50 +9,40 @@ import {
     raiseStreamResponseFromWire,
 } from "./pipeline.js";
 import type { Dialect } from "./registry.js";
-import type { Rule } from "./rewrite.js";
 
 export class Translator {
     readonly name: string;
-    readonly rules: readonly Rule[];
 
-    constructor(
-        readonly dialect: Dialect,
-        rules?: readonly Rule[],
-    ) {
+    constructor(readonly dialect: Dialect) {
         this.name = dialect.name;
-        this.rules = Object.freeze([...(rules ?? dialect.rules ?? [])]);
-    }
-
-    withRules(edit: (rules: readonly Rule[]) => Rule[]): Translator {
-        return new Translator(this.dialect, edit([...this.rules]));
     }
 
     fromBody(body: unknown, opts?: RaiseOptions): Program {
-        return raiseFromWire("request", this, body, opts);
+        return raiseFromWire("request", this.dialect, body, opts);
     }
 
     toBody(program: Program, opts?: LowerOptions): unknown {
-        return lowerToWire("request", this, program, opts);
+        return lowerToWire("request", this.dialect, program, opts);
     }
 
     fromResponse(response: unknown, opts?: RaiseOptions): Program {
-        return raiseFromWire("response", this, response, opts);
+        return raiseFromWire("response", this.dialect, response, opts);
     }
 
     toResponse(program: Program, opts?: LowerOptions): unknown {
-        return lowerToWire("response", this, program, opts);
+        return lowerToWire("response", this.dialect, program, opts);
     }
 
     fromStreamResponse(response: unknown, opts?: RaiseOptions): Program {
-        return raiseStreamResponseFromWire(this, response, opts);
+        return raiseStreamResponseFromWire(this.dialect, response, opts);
     }
 
     toStreamResponse(program: Program, opts?: LowerOptions): unknown {
-        return lowerStreamResponseToWire(this, program, opts);
+        return lowerStreamResponseToWire(this.dialect, program, opts);
     }
 
     toStreamResponses(program: Program, opts?: LowerOptions): unknown[] {
-        return lowerStreamResponsesToWire(this, program, opts);
+        return lowerStreamResponsesToWire(this.dialect, program, opts);
     }
 }
 

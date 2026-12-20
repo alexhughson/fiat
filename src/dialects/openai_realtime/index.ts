@@ -38,7 +38,6 @@ export const OpenAIRealtimeDialect = {
         lower: lowerStreamResponse,
         splitEvents: splitStreamEvents,
     },
-    rules: [],
 } satisfies Dialect;
 
 export const OpenAIRealtimeTranslator = makeTranslator(OpenAIRealtimeDialect);
