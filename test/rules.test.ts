@@ -391,4 +391,52 @@ describe("legalize rules", () => {
             ),
         ).toHaveProperty("tool_choice");
     });
+
+    test("host passes through to rules on responses and response streams", () => {
+        const seen: Target[] = [];
+        const record: Rule = {
+            name: "user.record_host_all_kinds",
+            phase: "core",
+            kinds: ["response", "response_stream"],
+            run: (program, target) => {
+                seen.push(target);
+                return program;
+            },
+        };
+        const translator = OpenAIChatTranslator.withRules((rules) => [
+            record,
+            ...rules,
+        ]);
+
+        translator.toResponse(
+            [
+                { op: "llm.model", model: "gpt-4o" },
+                { op: "llm.text", role: "assistant", content: "hi" },
+                { op: "response.stop", reason: "end_turn" },
+            ],
+            { host: "azure" },
+        );
+        translator.toStreamResponse(
+            [
+                { op: "llm.model", model: "gpt-4o" },
+                { op: "response.text_delta", content: "hi" },
+            ],
+            { host: "azure" },
+        );
+
+        expect(seen).toEqual([
+            {
+                dialect: "openai_chat",
+                kind: "response",
+                model: "gpt-4o",
+                host: "azure",
+            },
+            {
+                dialect: "openai_chat",
+                kind: "response_stream",
+                model: "gpt-4o",
+                host: "azure",
+            },
+        ]);
+    });
 });

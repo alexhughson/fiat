@@ -6,6 +6,7 @@ export interface Target {
     dialect: string;
     kind: "request" | "response" | "response_stream";
     model?: string;
+    host?: string;
     strict?: boolean;
 }
 

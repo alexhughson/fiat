@@ -27,6 +27,7 @@ export interface RaiseOptions {
 export interface LowerOptions {
     beforeLower?: Stage;
     afterLower?: Stage;
+    host?: string;
     strict?: boolean;
 }
 
@@ -68,15 +69,15 @@ export function lowerToWire(
         low,
         rules,
         "core",
-        targetFor(dialect.name, kind, low, opts.strict),
+        targetFor(dialect.name, kind, low, opts),
     );
-    low = codec.lower(low, targetFor(dialect.name, kind, low, opts.strict));
+    low = codec.lower(low, targetFor(dialect.name, kind, low, opts));
     low = runHookStages(low, opts.afterLower);
     low = runRules(
         low,
         rules,
         "lowered",
-        targetFor(dialect.name, kind, low, opts.strict),
+        targetFor(dialect.name, kind, low, opts),
     );
     low = dropForeignResiduals(low, dialect.name);
     return codec.toWire(low);
@@ -142,18 +143,18 @@ function lowerStreamResponseProgram(
         low,
         rules,
         "core",
-        targetFor(dialect.name, "response_stream", low, opts.strict),
+        targetFor(dialect.name, "response_stream", low, opts),
     );
     low = codec.lower(
         low,
-        targetFor(dialect.name, "response_stream", low, opts.strict),
+        targetFor(dialect.name, "response_stream", low, opts),
     );
     low = runHookStages(low, opts.afterLower);
     low = runRules(
         low,
         rules,
         "lowered",
-        targetFor(dialect.name, "response_stream", low, opts.strict),
+        targetFor(dialect.name, "response_stream", low, opts),
     );
     low = dropForeignResiduals(low, dialect.name);
     return { codec, low };
@@ -163,14 +164,15 @@ function targetFor(
     dialect: string,
     kind: Target["kind"],
     program: Program,
-    strict?: boolean,
+    opts: LowerOptions,
 ): Target {
     const model = firstOp(program, "llm.model")?.model;
     return {
         dialect,
         kind,
         ...(model !== undefined ? { model } : {}),
-        ...(strict !== undefined ? { strict } : {}),
+        ...(opts.host !== undefined ? { host: opts.host } : {}),
+        ...(opts.strict !== undefined ? { strict: opts.strict } : {}),
     };
 }
 
