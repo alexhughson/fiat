@@ -63,7 +63,7 @@ describe("legalize rules", () => {
         });
     });
 
-    test("a core rule receives the target dialect, kind and model", () => {
+    test("a target holds the dialect and kind, and no model, because the program holds the model", () => {
         const seen: Target[] = [];
         const record: Rule = {
             name: "user.record_target",
@@ -94,12 +94,10 @@ describe("legalize rules", () => {
             {
                 dialect: "anthropic_messages",
                 kind: "request",
-                model: "claude-opus-4-6",
             },
             {
                 dialect: "anthropic_messages",
                 kind: "response",
-                model: "claude-opus-4-6",
             },
         ]);
     });
@@ -198,7 +196,7 @@ describe("legalize rules", () => {
         });
     });
 
-    test("a core rule runs after drops and beforeLower, and its model change reaches lowered rules", () => {
+    test("a core rule runs after drops and beforeLower, and the built-in lowered rules read its model change from the program", () => {
         const seenOps: string[][] = [];
         const seenTargets: Target[] = [];
         const rerouteModel: Rule = {
@@ -254,13 +252,11 @@ describe("legalize rules", () => {
             {
                 dialect: "openai_chat",
                 kind: "request",
-                model: "gpt-4o",
                 strict: true,
             },
             {
                 dialect: "openai_chat",
                 kind: "request",
-                model: "gpt-5.2",
                 strict: true,
             },
         ]);
@@ -432,13 +428,11 @@ describe("legalize rules", () => {
             {
                 dialect: "openai_chat",
                 kind: "response",
-                model: "gpt-4o",
                 host: { name: "azure", apiVersion: "2026-04-01" },
             },
             {
                 dialect: "openai_chat",
                 kind: "response_stream",
-                model: "gpt-4o",
                 host: { name: "azure", apiVersion: "2026-04-01" },
             },
         ]);
