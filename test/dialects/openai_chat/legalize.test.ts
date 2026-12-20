@@ -21,7 +21,6 @@ describe("openai_chat legalizations", () => {
                 {
                     dialect: "openai_chat",
                     kind: "request",
-                    model: "gpt-5.5",
                 },
             ),
         ).toEqual([
@@ -45,7 +44,6 @@ describe("openai_chat legalizations", () => {
                 {
                     dialect: "openai_chat",
                     kind: "request",
-                    model: "gpt-5",
                 },
             ),
         ).toEqual([

@@ -66,13 +66,20 @@ Anthropic.
 ## Legalizations
 
 Legalizations run after `lower` and `afterLower`, before foreign residual
-cleanup and `toWire`.
+cleanup and `toWire`. They read `llm.model` and any other params from the
+program they receive; `Target` holds only the dialect name, kind, and optional
+`strict` flag.
 
 Use them for endpoint conformance:
 
 - insert Anthropic `max_tokens` when absent;
 - remove or reject sampling params for models that do not accept them;
 - map portable thinking effort onto a model-specific wire shape.
+
+For host-specific rewrite rules that run on core programs before `toBody`,
+`lookupRules({ host, fixers })` returns an ordered `Stage[]` from `src/rules/`.
+Run those stages with `stagePipeline` alongside any custom `Stage` functions
+before calling `toBody`.
 
 With `{ strict: true }`, unsupported caller intent should throw instead of
 being cleaned up.

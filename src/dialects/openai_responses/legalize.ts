@@ -1,23 +1,25 @@
 import { LintError } from "../../core/lint.js";
 import { opData, type Program } from "../../core/ops.js";
+import { firstOp } from "../../core/program.js";
 import type { Target } from "../../core/rewrite.js";
 import type { WireInputItem } from "./ops.js";
 
 export const validateModalities = (
     program: Program,
-    target: Target,
+    _target: Target,
 ): Program => {
     const modalities = openAIResponsesModalities(program);
     if (modalities.size === 0) return program;
-    if (!target.model) {
+    const model = firstOp(program, "llm.model")?.model;
+    if (!model) {
         throw new LintError(
             "openai_responses modality validation requires llm.model",
         );
     }
     for (const modality of modalities) {
-        if (!supportsModality(target.model, modality)) {
+        if (!supportsModality(model, modality)) {
             throw new LintError(
-                `${target.model}: OpenAI Responses does not support ${modality} input`,
+                `${model}: OpenAI Responses does not support ${modality} input`,
             );
         }
     }

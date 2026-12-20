@@ -21,6 +21,8 @@ export { append, firstOp, opsOf } from "./core/program.js";
 export { LintError } from "./core/lint.js";
 export { stagePipeline } from "./core/rewrite.js";
 export type { Stage, Target } from "./core/rewrite.js";
+export { lookupRules } from "./rules/index.js";
+export type { Fixers, Host } from "./rules/index.js";
 export type { Codec, Dialect } from "./core/registry.js";
 export {
     dropForeignResiduals,

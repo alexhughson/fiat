@@ -15,7 +15,6 @@ describe("anthropic_messages legalizations", () => {
                 {
                     dialect: "anthropic_messages",
                     kind: "request",
-                    model: "claude-sonnet-4-5",
                 },
             ),
         ).toEqual([
@@ -39,7 +38,6 @@ describe("anthropic_messages legalizations", () => {
                 {
                     dialect: "anthropic_messages",
                     kind: "request",
-                    model: "claude-sonnet-5",
                 },
             ),
         ).toEqual([{ op: "llm.model", model: "claude-sonnet-5" }]);
@@ -60,7 +58,6 @@ describe("anthropic_messages legalizations", () => {
                 {
                     dialect: "anthropic_messages",
                     kind: "request",
-                    model: "claude-sonnet-5",
                 },
             ),
         ).toEqual([
@@ -90,7 +87,6 @@ describe("anthropic_messages legalizations", () => {
                 {
                     dialect: "anthropic_messages",
                     kind: "request",
-                    model: "claude-sonnet-4-6",
                 },
             ),
         ).toEqual([

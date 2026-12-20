@@ -1,11 +1,10 @@
 import type { Program } from "./ops.js";
 
-// Where a program is headed. Target-scoped stages use this to pick model
-// behavior and whether to clean up or lint unsupported controls.
+// Where a program is headed. Target-scoped stages use this for dialect, kind,
+// and whether to clean up or lint unsupported controls.
 export interface Target {
     dialect: string;
     kind: "request" | "response" | "response_stream";
-    model?: string;
     strict?: boolean;
 }
 

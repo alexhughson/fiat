@@ -6,7 +6,6 @@ import {
     type Program,
 } from "./ops.js";
 import { LintError } from "./lint.js";
-import { firstOp } from "./program.js";
 import type { Codec, Dialect } from "./registry.js";
 import type { Stage, Target } from "./rewrite.js";
 
@@ -61,19 +60,13 @@ export function lowerToWire(
     let low = dropMetaOps(program);
     low = kind === "request" ? dropResponseOps(low) : dropRequestOps(low);
     low = runHookStages(low, opts.beforeLower);
-    low = codec.lower(low, {
-        dialect: dialect.name,
-        kind,
-        model: firstOp(low, "llm.model")?.model,
-        strict: opts.strict,
-    });
-    low = runHookStages(low, opts.afterLower);
     const target: Target = {
         dialect: dialect.name,
         kind,
-        model: firstOp(low, "llm.model")?.model,
-        strict: opts.strict,
+        ...(opts.strict !== undefined ? { strict: opts.strict } : {}),
     };
+    low = codec.lower(low, target);
+    low = runHookStages(low, opts.afterLower);
     for (const legalize of codec.legalizations ?? []) {
         low = legalize(low, target);
     }
@@ -136,19 +129,13 @@ function lowerStreamResponseProgram(
     let low = dropMetaOps(program);
     low = dropRequestOps(low);
     low = runHookStages(low, opts.beforeLower);
-    low = codec.lower(low, {
-        dialect: dialect.name,
-        kind: "response_stream",
-        model: firstOp(low, "llm.model")?.model,
-        strict: opts.strict,
-    });
-    low = runHookStages(low, opts.afterLower);
     const target: Target = {
         dialect: dialect.name,
         kind: "response_stream",
-        model: firstOp(low, "llm.model")?.model,
-        strict: opts.strict,
+        ...(opts.strict !== undefined ? { strict: opts.strict } : {}),
     };
+    low = codec.lower(low, target);
+    low = runHookStages(low, opts.afterLower);
     for (const legalize of codec.legalizations ?? []) {
         low = legalize(low, target);
     }
