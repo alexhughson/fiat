@@ -6,7 +6,6 @@ import {
     type Program,
 } from "./ops.js";
 import { LintError } from "./lint.js";
-import { firstOp } from "./program.js";
 import type { Codec, Dialect } from "./registry.js";
 import type { Host, Rule, Stage, Target } from "./rewrite.js";
 
@@ -65,20 +64,11 @@ export function lowerToWire(
     let low = dropMetaOps(program);
     low = kind === "request" ? dropResponseOps(low) : dropRequestOps(low);
     low = runHookStages(low, opts.beforeLower);
-    low = runRules(
-        low,
-        rules,
-        "core",
-        targetFor(dialect.name, kind, low, opts),
-    );
-    low = codec.lower(low, targetFor(dialect.name, kind, low, opts));
+    const target = targetFor(dialect.name, kind, opts);
+    low = runRules(low, rules, "core", target);
+    low = codec.lower(low, target);
     low = runHookStages(low, opts.afterLower);
-    low = runRules(
-        low,
-        rules,
-        "lowered",
-        targetFor(dialect.name, kind, low, opts),
-    );
+    low = runRules(low, rules, "lowered", target);
     low = dropForeignResiduals(low, dialect.name);
     return codec.toWire(low);
 }
@@ -139,23 +129,11 @@ function lowerStreamResponseProgram(
     let low = dropMetaOps(program);
     low = dropRequestOps(low);
     low = runHookStages(low, opts.beforeLower);
-    low = runRules(
-        low,
-        rules,
-        "core",
-        targetFor(dialect.name, "response_stream", low, opts),
-    );
-    low = codec.lower(
-        low,
-        targetFor(dialect.name, "response_stream", low, opts),
-    );
+    const target = targetFor(dialect.name, "response_stream", opts);
+    low = runRules(low, rules, "core", target);
+    low = codec.lower(low, target);
     low = runHookStages(low, opts.afterLower);
-    low = runRules(
-        low,
-        rules,
-        "lowered",
-        targetFor(dialect.name, "response_stream", low, opts),
-    );
+    low = runRules(low, rules, "lowered", target);
     low = dropForeignResiduals(low, dialect.name);
     return { codec, low };
 }
@@ -163,14 +141,11 @@ function lowerStreamResponseProgram(
 function targetFor(
     dialect: string,
     kind: Target["kind"],
-    program: Program,
     opts: LowerOptions,
 ): Target {
-    const model = firstOp(program, "llm.model")?.model;
     return {
         dialect,
         kind,
-        ...(model !== undefined ? { model } : {}),
         ...(opts.host !== undefined ? { host: opts.host } : {}),
         ...(opts.strict !== undefined ? { strict: opts.strict } : {}),
     };

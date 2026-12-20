@@ -7,12 +7,11 @@ export interface Host {
     region?: string;
 }
 
-// Where a program is headed. Target-scoped stages use this to pick model
-// behavior and whether to clean up or lint unsupported controls.
+// Where a program is headed. Target-scoped stages use this for dialect, kind,
+// host, and whether to clean up or lint unsupported controls.
 export interface Target {
     dialect: string;
     kind: "request" | "response" | "response_stream";
-    model?: string;
     host?: Host;
     strict?: boolean;
 }

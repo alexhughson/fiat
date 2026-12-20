@@ -55,7 +55,8 @@ substantially from core IR.
 1. Add the function in `src/dialects/<name>/legalize.ts`.
 2. Append a `Rule` entry (`name`, `phase: "lowered"`, `kinds`, `run`) to the
    dialect's `rules` array and attach `rules` to `<Name>Dialect`.
-3. Scope by `target.model` inside the function.
+3. Read `llm.model` and any other ops from `program`; use `target` for
+   dialect, kind, `host`, and `strict`.
 4. Test default behavior, strict-mode failure, and a no-op model.
 
 Use a legalization when the rewrite preserves intent. Use a lint when the

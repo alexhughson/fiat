@@ -74,11 +74,11 @@ Each `Dialect` holds an ordered `rules` list of `Rule` entries. A rule sets
 - `lowered` rules run after `lower` and `afterLower`, before foreign residual
   cleanup and `toWire`.
 
-Each phase builds a `Target` with the dialect name, kind, optional `host`
+Each phase passes a `Target` with the dialect name, kind, and optional `host`
 (`Host`: `name`, optional `api`, `apiVersion`, `region`) and `strict` values
-from `LowerOptions`, and the first `llm.model` op the program holds when that
-phase starts. A rule can inspect `target` as well as any ops or params in the
-program. Built-in legalizations are `lowered` rules on their dialect:
+from `LowerOptions`. `Target` holds only values that no payload carries; rules
+read `llm.model` and any other params from the program they receive. Built-in
+legalizations are `lowered` rules on their dialect:
 
 - insert Anthropic `max_tokens` when absent;
 - remove or reject sampling params for models that do not accept them;

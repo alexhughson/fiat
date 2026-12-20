@@ -15,7 +15,6 @@ describe("gemini legalizations", () => {
                 {
                     dialect: "gemini",
                     kind: "request",
-                    model: "models/gemini-2.5-flash",
                 },
             ),
         ).toEqual([

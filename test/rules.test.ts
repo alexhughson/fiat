@@ -304,7 +304,6 @@ describe("legalize rules", () => {
             {
                 dialect: "openai_chat",
                 kind: "response_stream",
-                model: "gpt-4o",
             },
         ]);
         expect(chunk).toMatchObject({
