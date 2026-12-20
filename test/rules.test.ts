@@ -25,7 +25,7 @@ const describeImagesForDeepSeek: Rule = {
     phase: "core",
     kinds: ["request"],
     run: (program, target) => {
-        if (target.host !== "deepseek") return program;
+        if (target.host?.name !== "deepseek") return program;
         return program.map((op): Op =>
             op.op === "llm.image"
                 ? {
@@ -52,7 +52,9 @@ describe("legalize rules", () => {
         expect(() => translator.toBody(imageRequest)).toThrow(
             "does not support image input",
         );
-        expect(translator.toBody(imageRequest, { host: "deepseek" })).toEqual({
+        expect(
+            translator.toBody(imageRequest, { host: { name: "deepseek" } }),
+        ).toEqual({
             model: "deepseek-chat",
             messages: [
                 { role: "user", content: "[image: a red square]" },
@@ -336,11 +338,13 @@ describe("legalize rules", () => {
             { op: "llm.text", role: "user", content: "hi" },
         ];
 
-        translator.toBody(program, { host: "bedrock" });
+        translator.toBody(program, {
+            host: { name: "bedrock", api: "converse", region: "us-east-1" },
+        });
         translator.toBody(program);
 
         expect(seen.map((target) => target.host)).toEqual([
-            "bedrock",
+            { name: "bedrock", api: "converse", region: "us-east-1" },
             undefined,
         ]);
     });
@@ -352,7 +356,7 @@ describe("legalize rules", () => {
             phase: "core",
             kinds: ["request"],
             run: (program, target) => {
-                if (target.host !== "deepseek") return program;
+                if (target.host?.name !== "deepseek") return program;
                 if (!program.some((op) => op.op === "llm.thinking"))
                     return program;
                 return program.filter(
@@ -381,13 +385,13 @@ describe("legalize rules", () => {
         ];
 
         expect(
-            translator.toBody(program, { host: "deepseek" }),
+            translator.toBody(program, { host: { name: "deepseek" } }),
         ).not.toHaveProperty("tool_choice");
         expect(translator.toBody(program)).toHaveProperty("tool_choice");
         expect(
             translator.toBody(
                 program.filter((op) => op.op !== "llm.thinking"),
-                { host: "deepseek" },
+                { host: { name: "deepseek" } },
             ),
         ).toHaveProperty("tool_choice");
     });
@@ -414,14 +418,14 @@ describe("legalize rules", () => {
                 { op: "llm.text", role: "assistant", content: "hi" },
                 { op: "response.stop", reason: "end_turn" },
             ],
-            { host: "azure" },
+            { host: { name: "azure", apiVersion: "2026-04-01" } },
         );
         translator.toStreamResponse(
             [
                 { op: "llm.model", model: "gpt-4o" },
                 { op: "response.text_delta", content: "hi" },
             ],
-            { host: "azure" },
+            { host: { name: "azure", apiVersion: "2026-04-01" } },
         );
 
         expect(seen).toEqual([
@@ -429,14 +433,81 @@ describe("legalize rules", () => {
                 dialect: "openai_chat",
                 kind: "response",
                 model: "gpt-4o",
-                host: "azure",
+                host: { name: "azure", apiVersion: "2026-04-01" },
             },
             {
                 dialect: "openai_chat",
                 kind: "response_stream",
                 model: "gpt-4o",
-                host: "azure",
+                host: { name: "azure", apiVersion: "2026-04-01" },
             },
         ]);
+    });
+
+    test("a rule can key on the API version a host serves, with no model check", () => {
+        // Anthropic's 2026-10-21 API version rejects any temperature.
+        const noSamplingOnVersion: Rule = {
+            name: "user.anthropic_2026_10_21_sampling",
+            phase: "core",
+            kinds: ["request"],
+            run: (program, target) =>
+                target.host?.apiVersion === "2026-10-21"
+                    ? program.filter((op) => op.op !== "llm.temperature")
+                    : program,
+        };
+        const translator = AnthropicTranslator.withRules((rules) => [
+            noSamplingOnVersion,
+            ...rules,
+        ]);
+        const program: Program = [
+            { op: "llm.model", model: "claude-haiku-4-5" },
+            { op: "llm.max_output_tokens", value: 100 },
+            { op: "llm.temperature", value: 0.2 },
+            { op: "llm.text", role: "user", content: "hi" },
+        ];
+
+        expect(
+            translator.toBody(program, {
+                host: { name: "anthropic", apiVersion: "2026-10-21" },
+            }),
+        ).not.toHaveProperty("temperature");
+        expect(
+            translator.toBody(program, {
+                host: { name: "anthropic", apiVersion: "2023-06-01" },
+            }),
+        ).toHaveProperty("temperature", 0.2);
+    });
+
+    test("a fact fixed for one deployment rides in the rule's closure, not in the target", () => {
+        const makeNoImagesRule = (deployment: {
+            imagesAllowed: boolean;
+        }): Rule => ({
+            name: "user.deployment_images",
+            phase: "core",
+            kinds: ["request"],
+            run: (program) =>
+                deployment.imagesAllowed
+                    ? program
+                    : program.filter((op) => op.op !== "llm.image"),
+        });
+        const program: Program = [
+            { op: "llm.model", model: "gpt-4o" },
+            {
+                op: "llm.image",
+                role: "user",
+                source: { type: "url", url: "https://example.com/a.png" },
+            },
+            { op: "llm.text", role: "user", content: "hi" },
+        ];
+
+        expect(
+            OpenAIChatTranslator.withRules((rules) => [
+                makeNoImagesRule({ imagesAllowed: false }),
+                ...rules,
+            ]).toBody(program),
+        ).toEqual({
+            model: "gpt-4o",
+            messages: [{ role: "user", content: "hi" }],
+        });
     });
 });
