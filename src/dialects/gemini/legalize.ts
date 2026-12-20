@@ -8,6 +8,7 @@ import {
     type Program,
     type ThinkingEffort,
 } from "../../core/ops.js";
+import { firstOp } from "../../core/program.js";
 import type { Rule, Target } from "../../core/rewrite.js";
 import type { WireContent } from "./ops.js";
 
@@ -30,8 +31,9 @@ export const legalizeGeminiThinking = (
     const thinking = opData<{ effort: ThinkingEffort }>(thinkingOp);
 
     const withoutThinking = program.filter((op) => op.op !== "gemini.thinking");
+    const model = firstOp(program, "llm.model")?.model;
 
-    if (!target.model) {
+    if (!model) {
         lintOrWarn(
             target.strict,
             "gemini thinking legalization: gemini.thinking requires llm.model",
@@ -40,7 +42,7 @@ export const legalizeGeminiThinking = (
     }
 
     const thinkingConfig = thinkingConfigForModel(
-        target.model,
+        model,
         thinking.effort,
         target.strict === true,
     );
@@ -148,19 +150,20 @@ export const legalizeThinkingLevel = (
     target: Target,
 ): Program => {
     if (!programHasThinkingLevel(program)) return program;
-    if (!target.model) {
+    const model = firstOp(program, "llm.model")?.model;
+    if (!model) {
         lintOrWarn(
             target.strict,
             "gemini thinkingLevel legalization requires llm.model",
         );
         return program;
     }
-    if (supportsThinkingLevel(target.model)) {
+    if (supportsThinkingLevel(model)) {
         return program.map((op) =>
             op.op === "gemini.generation_config"
                 ? legalizeGemini3ThinkingLevel(
                       op,
-                      target.model!,
+                      model,
                       target.strict === true,
                   )
                 : op,
@@ -168,7 +171,7 @@ export const legalizeThinkingLevel = (
     }
     lintOrWarn(
         target.strict,
-        `${target.model}: generationConfig.thinkingConfig.thinkingLevel is only supported by Gemini 3 or later generateContent models`,
+        `${model}: generationConfig.thinkingConfig.thinkingLevel is only supported by Gemini 3 or later generateContent models`,
     );
     return program.map((op) =>
         op.op === "gemini.generation_config" ? thinkingLevelToBudget(op) : op,
@@ -283,16 +286,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export const validateModalities = (
     program: Program,
-    target: Target,
+    _target: Target,
 ): Program => {
     const modalities = geminiModalities(program);
     if (modalities.size === 0) return program;
-    if (!target.model) {
+    const model = firstOp(program, "llm.model")?.model;
+    if (!model) {
         throw new LintError("gemini modality validation requires llm.model");
     }
-    if (!/^(?:models\/)?gemini(?:[.-]|$)/.test(target.model)) {
+    if (!/^(?:models\/)?gemini(?:[.-]|$)/.test(model)) {
         throw new LintError(
-            `${target.model}: Gemini GenerateContent does not support multimodal input`,
+            `${model}: Gemini GenerateContent does not support multimodal input`,
         );
     }
     return program;

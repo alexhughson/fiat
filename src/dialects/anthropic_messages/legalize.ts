@@ -29,14 +29,15 @@ export const legalizeUnsupportedSamplingParams = (
     program: Program,
     target: Target,
 ): Program => {
-    if (!rejectsExplicitSampling(target.model) && !hasThinking(program))
+    const model = firstOp(program, "llm.model")?.model;
+    if (!rejectsExplicitSampling(model) && !hasThinking(program))
         return program;
 
     return program.flatMap((op) => {
         if (op.op === "llm.temperature") {
             lintOrWarn(
                 target.strict,
-                `${target.model}: explicit temperature is rejected by the Anthropic Messages API`,
+                `${model}: explicit temperature is rejected by the Anthropic Messages API`,
             );
             return [];
         }
@@ -45,7 +46,7 @@ export const legalizeUnsupportedSamplingParams = (
         if (key === "top_p" || key === "top_k") {
             lintOrWarn(
                 target.strict,
-                `${target.model}: explicit ${key} is rejected by the Anthropic Messages API`,
+                `${model}: explicit ${key} is rejected by the Anthropic Messages API`,
             );
             return [];
         }
@@ -57,6 +58,7 @@ export const validateOutputConfigEffort = (
     program: Program,
     target: Target,
 ): Program => {
+    const model = firstOp(program, "llm.model")?.model;
     return program.flatMap((op) => {
         if (op.op !== "anthropic_messages.output_config") return [op];
         const config = opData<{ value: unknown }>(op).value;
@@ -68,7 +70,7 @@ export const validateOutputConfigEffort = (
             return [];
         }
         if (config.effort == null) return [op];
-        if (!target.model) {
+        if (!model) {
             lintOrWarn(
                 target.strict,
                 "anthropic_messages output_config.effort legalization requires llm.model",
@@ -76,7 +78,7 @@ export const validateOutputConfigEffort = (
             return [op];
         }
         const effort = legalizeEffortForModel(
-            target.model,
+            model,
             config.effort,
             target.strict === true,
         );
@@ -101,7 +103,8 @@ export const legalizeThinking = (program: Program, target: Target): Program => {
             "anthropic_messages request: expected at most one thinking op",
         );
     }
-    if (!target.model) {
+    const model = firstOp(program, "llm.model")?.model;
+    if (!model) {
         lintOrWarn(
             target.strict,
             "anthropic_messages thinking legalization requires llm.model",
@@ -123,7 +126,7 @@ export const legalizeThinking = (program: Program, target: Target): Program => {
     }>(thinkingOps[0]!);
     const replacement = thinkingParamsForModel(
         program,
-        target.model,
+        model,
         thinking,
         target.strict === true,
     );
@@ -147,19 +150,20 @@ export const legalizeThinking = (program: Program, target: Target): Program => {
 
 export const validateModalities = (
     program: Program,
-    target: Target,
+    _target: Target,
 ): Program => {
     const modalities = anthropicModalities(program);
     if (modalities.size === 0) return program;
-    if (!target.model) {
+    const model = firstOp(program, "llm.model")?.model;
+    if (!model) {
         throw new LintError(
             "anthropic_messages modality validation requires llm.model",
         );
     }
     for (const modality of modalities) {
-        if (!supportsAnthropicModality(target.model, modality)) {
+        if (!supportsAnthropicModality(model, modality)) {
             throw new LintError(
-                `${target.model}: Anthropic Messages does not support ${modality} input`,
+                `${model}: Anthropic Messages does not support ${modality} input`,
             );
         }
     }

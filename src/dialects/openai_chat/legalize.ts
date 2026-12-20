@@ -1,23 +1,25 @@
 import { LintError } from "../../core/lint.js";
 import { opData, type OpOf, type Program } from "../../core/ops.js";
+import { firstOp } from "../../core/program.js";
 import type { Rule, Target } from "../../core/rewrite.js";
 import type { WireMessage } from "./ops.js";
 
 export const omitReasoningEffortWithToolsForGPT55Chat = (
     program: Program,
-    target: Target,
+    _target: Target,
 ): Program => {
-    if (target.model !== "gpt-5.5") return program;
+    const model = firstOp(program, "llm.model")?.model;
+    if (model !== "gpt-5.5") return program;
     if (!hasFunctionTool(program)) return program;
     return program.filter((op) => op.op !== "llm.thinking");
 };
 
 export const useMaxCompletionTokensForReasoningChatModels = (
     program: Program,
-    target: Target,
+    _target: Target,
 ): Program => {
-    if (!target.model || !needsMaxCompletionTokens(target.model))
-        return program;
+    const model = firstOp(program, "llm.model")?.model;
+    if (!model || !needsMaxCompletionTokens(model)) return program;
     return program.map((op) => {
         if (op.op !== "llm.max_output_tokens") return op;
         return {
@@ -29,9 +31,10 @@ export const useMaxCompletionTokensForReasoningChatModels = (
 
 export const useDeveloperMessagesForReasoningChatModels = (
     program: Program,
-    target: Target,
+    _target: Target,
 ): Program => {
-    if (!target.model || !needsReasoningChatModel(target.model)) return program;
+    const model = firstOp(program, "llm.model")?.model;
+    if (!model || !needsReasoningChatModel(model)) return program;
     return program.map((op) => {
         if (op.op !== "openai_chat.message") return op;
         const message = op.message as WireMessage;
@@ -42,19 +45,20 @@ export const useDeveloperMessagesForReasoningChatModels = (
 
 export const validateModalities = (
     program: Program,
-    target: Target,
+    _target: Target,
 ): Program => {
     const modalities = openAIChatModalities(program);
     if (modalities.size === 0) return program;
-    if (!target.model) {
+    const model = firstOp(program, "llm.model")?.model;
+    if (!model) {
         throw new LintError(
             "openai_chat modality validation requires llm.model",
         );
     }
     for (const modality of modalities) {
-        if (!supportsModality(target.model, modality)) {
+        if (!supportsModality(model, modality)) {
             throw new LintError(
-                `${target.model}: OpenAI Chat Completions does not support ${modality} input`,
+                `${model}: OpenAI Chat Completions does not support ${modality} input`,
             );
         }
     }
