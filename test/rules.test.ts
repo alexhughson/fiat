@@ -18,14 +18,14 @@ const imageRequest: Program = [
     { op: "llm.text", role: "user", content: "What is in this picture?" },
 ];
 
-// A user's media translator: deepseek-chat accepts no image input, so each
-// llm.image becomes an llm.text that describes it.
+// A user's media translator: the host "deepseek" accepts no image input, so
+// each llm.image becomes an llm.text that describes it.
 const describeImagesForDeepSeek: Rule = {
     name: "user.describe_images",
     phase: "core",
     kinds: ["request"],
     run: (program, target) => {
-        if (target.model !== "deepseek-chat") return program;
+        if (target.host !== "deepseek") return program;
         return program.map((op): Op =>
             op.op === "llm.image"
                 ? {
@@ -39,7 +39,7 @@ const describeImagesForDeepSeek: Rule = {
 };
 
 describe("legalize rules", () => {
-    test("a core rule a user adds runs before lowering and can replace media the target model does not accept", () => {
+    test("a core rule a user adds runs before lowering and can replace media the host does not accept", () => {
         expect(() => OpenAIChatTranslator.toBody(imageRequest)).toThrow(
             "does not support image input",
         );
@@ -49,7 +49,10 @@ describe("legalize rules", () => {
             ...rules,
         ]);
 
-        expect(translator.toBody(imageRequest)).toEqual({
+        expect(() => translator.toBody(imageRequest)).toThrow(
+            "does not support image input",
+        );
+        expect(translator.toBody(imageRequest, { host: "deepseek" })).toEqual({
             model: "deepseek-chat",
             messages: [
                 { role: "user", content: "[image: a red square]" },
@@ -310,5 +313,82 @@ describe("legalize rules", () => {
             model: "gpt-4o",
             choices: [{ delta: { content: "[stream] hello" } }],
         });
+    });
+
+    test("a rule sees the host that a call names, and no host when the call names none", () => {
+        const seen: Target[] = [];
+        const record: Rule = {
+            name: "user.record_host",
+            phase: "lowered",
+            kinds: ["request"],
+            run: (program, target) => {
+                seen.push(target);
+                return program;
+            },
+        };
+        const translator = AnthropicTranslator.withRules((rules) => [
+            ...rules,
+            record,
+        ]);
+        const program: Program = [
+            { op: "llm.model", model: "claude-opus-4-6" },
+            { op: "llm.max_output_tokens", value: 100 },
+            { op: "llm.text", role: "user", content: "hi" },
+        ];
+
+        translator.toBody(program, { host: "bedrock" });
+        translator.toBody(program);
+
+        expect(seen.map((target) => target.host)).toEqual([
+            "bedrock",
+            undefined,
+        ]);
+    });
+
+    test("a rule can key on two params that conflict in one request, with no model check", () => {
+        // DeepSeek rejects a forced tool choice while thinking is on.
+        const dropForcedToolChoiceWhileThinking: Rule = {
+            name: "user.deepseek_forced_tool_choice",
+            phase: "core",
+            kinds: ["request"],
+            run: (program, target) => {
+                if (target.host !== "deepseek") return program;
+                if (!program.some((op) => op.op === "llm.thinking"))
+                    return program;
+                return program.filter(
+                    (op) =>
+                        !(
+                            op.op === "llm.tool_choice" &&
+                            typeof op.value === "object"
+                        ),
+                );
+            },
+        };
+        const translator = OpenAIChatTranslator.withRules((rules) => [
+            dropForcedToolChoiceWhileThinking,
+            ...rules,
+        ]);
+        const program: Program = [
+            { op: "llm.model", model: "deepseek-v4" },
+            { op: "llm.thinking", effort: "high" },
+            {
+                op: "llm.tool",
+                name: "lookup",
+                inputSchema: { type: "object", properties: {} },
+            },
+            { op: "llm.tool_choice", value: { name: "lookup" } },
+            { op: "llm.text", role: "user", content: "hi" },
+        ];
+
+        expect(
+            translator.toBody(program, { host: "deepseek" }),
+        ).not.toHaveProperty("tool_choice");
+        expect(translator.toBody(program)).toHaveProperty("tool_choice");
+        expect(
+            translator.toBody(
+                program.filter((op) => op.op !== "llm.thinking"),
+                { host: "deepseek" },
+            ),
+        ).toHaveProperty("tool_choice");
     });
 });
