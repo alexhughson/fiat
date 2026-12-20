@@ -8,7 +8,7 @@ import {
 import { LintError } from "./lint.js";
 import { firstOp } from "./program.js";
 import type { Codec, Dialect } from "./registry.js";
-import type { Rule, Stage, Target } from "./rewrite.js";
+import type { Host, Rule, Stage, Target } from "./rewrite.js";
 
 export type Kind = "request" | "response";
 
@@ -27,7 +27,7 @@ export interface RaiseOptions {
 export interface LowerOptions {
     beforeLower?: Stage;
     afterLower?: Stage;
-    host?: string;
+    host?: Host;
     strict?: boolean;
 }
 

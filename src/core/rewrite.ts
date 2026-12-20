@@ -1,12 +1,19 @@
 import type { Program } from "./ops.js";
 
+export interface Host {
+    name: string;
+    api?: string;
+    apiVersion?: string;
+    region?: string;
+}
+
 // Where a program is headed. Target-scoped stages use this to pick model
 // behavior and whether to clean up or lint unsupported controls.
 export interface Target {
     dialect: string;
     kind: "request" | "response" | "response_stream";
     model?: string;
-    host?: string;
+    host?: Host;
     strict?: boolean;
 }
 
